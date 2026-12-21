@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Suds & Snips: baths, full grooms and nail trims at our salon, or at Hudson Paws Lodge on checkout morning.">
+    <title>Suds &amp; Snips · Dog grooming</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="js/page.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#book">Skip to booking</a>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="#top" aria-label="Suds and Snips, home">
+          <img src="favicon.svg" alt="" width="32" height="32">
+          <span>Suds <strong>&amp; Snips</strong></span>
+        </a>
+        <nav aria-label="Main navigation">
+          <a href="#prices">Prices</a>
+          <a href="#locations">Where</a>
+          <a href="#book">Book</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero" aria-labelledby="hero-heading">
+        <div class="wrap">
+          <p class="eyebrow">Dog grooming in Riverbend</p>
+          <h1 id="hero-heading">Suds &amp; Snips</h1>
+          <p class="tagline">Bubbles, brushing and a sharp trim, at our salon or at Hudson Paws Lodge, so your dog checks out looking its best.</p>
+          <p id="demo-banner" class="demo-banner" role="note">Demo business. Bookings are simulated and no payment is taken.</p>
+        </div>
+      </section>
+
+      <section id="prices" class="section" aria-labelledby="prices-heading">
+        <div class="wrap">
+          <h2 id="prices-heading">Price list</h2>
+          <p>Prices depend on your dog's size and coat. Sizes go by weight: <span id="size-note"></span>.</p>
+          <div id="price-tables" class="price-tables"></div>
+          <ul id="price-notes" class="notes"></ul>
+          <noscript><p>Please turn on JavaScript to see our prices and book a groom.</p></noscript>
+        </div>
+      </section>
+
+      <section id="locations" class="section section-alt" aria-labelledby="locations-heading">
+        <div class="wrap">
+          <h2 id="locations-heading">Two places to groom</h2>
+          <div id="location-cards" class="cards"></div>
+          <p id="closed-note" class="hint"></p>
+        </div>
+      </section>
+
+      <section id="book" class="section" aria-labelledby="book-heading">
+        <div class="wrap">
+          <h2 id="book-heading">Book a groom</h2>
+          <div class="booking-layout">
+            <form id="booking-form" class="booking-form" novalidate>
+              <fieldset class="group">
+                <legend>Where and what</legend>
+                <fieldset id="location" class="subgroup toggle-group">
+                  <legend>Location</legend>
+                  <div id="location-options" class="toggle"></div>
+                </fieldset>
+                <fieldset id="service" class="subgroup">
+                  <legend>Service</legend>
+                  <div id="service-options" class="checks-inline"></div>
+                  <p id="service-error" class="field-error" aria-live="polite"></p>
+                </fieldset>
+              </fieldset>
+
+              <fieldset class="group">
+                <legend>When</legend>
+                <div class="field">
+                  <label for="date">Date</label>
+                  <input id="date" name="date" type="date" aria-describedby="date-hint date-error" required>
+                  <p id="date-hint" class="hint"></p>
+                  <p id="date-error" class="field-error" aria-live="polite"></p>
+                </div>
+                <fieldset id="slots" class="subgroup" aria-describedby="slots-status slotId-error">
+                  <legend>Start time</legend>
+                  <p id="slots-status" class="hint" aria-live="polite"></p>
+                  <div id="slot-options" class="slot-grid"></div>
+                  <p id="slotId-error" class="field-error" aria-live="polite"></p>
+                </fieldset>
+              </fieldset>
+
+              <fieldset class="group">
+                <legend>Your dog</legend>
+                <div class="row">
+                  <div class="field">
+                    <label for="dog-name">Name</label>
+                    <input id="dog-name" name="dogName" maxlength="40" autocomplete="off" aria-describedby="dog-name-error" required>
+                    <p id="dog-name-error" class="field-error" aria-live="polite"></p>
+                  </div>
+                  <div class="field">
+                    <label for="weight">Weight (lb)</label>
+                    <input id="weight" name="weightLb" type="number" min="1" max="250" step="any" inputmode="decimal" aria-describedby="weight-hint weight-error" required>
+                    <p id="weight-hint" class="hint"></p>
+                    <p id="weight-error" class="field-error" aria-live="polite"></p>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="coat">Coat</label>
+                  <select id="coat" name="coat" aria-describedby="coat-error"></select>
+                  <p id="coat-error" class="field-error" aria-live="polite"></p>
+                </div>
+              </fieldset>
+
+              <div class="form-actions">
+                <button type="submit" class="button-primary">Check booking</button>
+                <p id="book-status" class="status" role="status"></p>
+              </div>
+            </form>
+
+            <aside id="quote-panel" class="quote-panel" aria-labelledby="quote-heading">
+              <h3 id="quote-heading">Your price</h3>
+              <p id="quote-hint" class="hint" aria-live="polite"></p>
+              <div id="quote-body"></div>
+            </aside>
+          </div>
+
+          <section id="review" class="review" aria-labelledby="review-heading" tabindex="-1" hidden>
+            <h3 id="review-heading">Confirm your groom</h3>
+            <dl id="review-details" class="details"></dl>
+            <p id="review-error" class="field-error" role="alert"></p>
+            <button id="book-button" type="button" class="button-primary">Book groom</button>
+            <p class="hint" id="review-note"></p>
+          </section>
+
+          <section id="receipt" class="receipt" aria-labelledby="receipt-heading" tabindex="-1" hidden>
+            <p class="eyebrow">Booking reference <span id="receipt-reference"></span></p>
+            <h3 id="receipt-heading">Groom booked</h3>
+            <dl id="receipt-details" class="details"></dl>
+            <p class="hint" id="receipt-note"></p>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <p><strong>Suds &amp; Snips</strong> · 22 Mill Street, Riverbend · Grooming at the salon and at Hudson Paws Lodge</p>
+        <p>A fictional business. Bookings are simulated and no payment is taken.</p>
+      </div>
+    </footer>
+  </body>
+</html>
