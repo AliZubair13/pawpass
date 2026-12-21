@@ -227,3 +227,12 @@ test("money, dates and years", () => {
   assert.equal(SiteStore.addYears("2028-02-29", 1), "2029-02-28");
   assert.equal(SiteStore.addYears("2027-01-04", 1), "2028-01-04");
 });
+
+test("operations refuse a null or missing input instead of throwing", () => {
+  const store = new SiteStore();
+  for (const name of ["openSlots", "lookupRecord", "vaccineStatus", "checkBooking", "bookAppointment"]) {
+    for (const input of [null, undefined]) {
+      assert.equal(store[name](input).ok, false, `${name}(${input})`);
+    }
+  }
+});

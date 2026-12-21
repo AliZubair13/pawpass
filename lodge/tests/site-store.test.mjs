@@ -362,3 +362,12 @@ test("a booking can include at most 3 dogs", () => {
   const dogs = [dog("A", 10), dog("B", 10), dog("C", 10), dog("D", 10)];
   assertRefusal(new SiteStore().quoteStay({ today: TODAY, checkIn: "2027-01-05", checkOut: "2027-01-06", dogs }), "dogs");
 });
+
+test("operations refuse a null or missing input instead of throwing", () => {
+  const store = new SiteStore();
+  for (const name of ["availability", "quoteStay", "checkVaccinePolicy", "checkHold", "holdBooking", "calendar"]) {
+    for (const input of [null, undefined]) {
+      assert.equal(store[name](input).ok, false, `${name}(${input})`);
+    }
+  }
+});

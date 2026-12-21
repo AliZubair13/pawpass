@@ -191,7 +191,8 @@ export class App {
    * :param input: {petId, ownerLastName}.
    * :return: {ok: true, pet}, or the one generic refusal.
    */
-  lookupRecord(input = {}) {
+  lookupRecord(input) {
+    input = input ?? {};
     return this.store.lookupRecord(input);
   }
 
@@ -205,7 +206,8 @@ export class App {
    * :return: {ok: true, check: {validThrough, vaccines: [{name, valid, expires}]}, ...state},
    *   or a refusal.
    */
-  checkVaccines(input = {}) {
+  checkVaccines(input) {
+    input = input ?? {};
     const result = this.store.vaccineStatus(input);
     if (!result.ok) {
       return result;
@@ -223,7 +225,8 @@ export class App {
    * :param input: {slotId, petId, ownerLastName, vaccines}.
    * :return: {ok: true, booking, ...state}, or a refusal.
    */
-  checkBooking(input = {}) {
+  checkBooking(input) {
+    input = input ?? {};
     const { slotId, petId, ownerLastName, vaccines } = input;
     const clean = { slotId, petId, ownerLastName, vaccines };
     const check = this.store.checkBooking({ today: App.today().date, ...clean });
@@ -244,7 +247,8 @@ export class App {
    * :param input: {slotId, petId, ownerLastName, vaccines}.
    * :return: {ok: true, receipt, ...state}, or a refusal.
    */
-  book(input = {}) {
+  book(input) {
+    input = input ?? {};
     const { slotId, petId, ownerLastName, vaccines } = input;
     const receipt = this.store.bookAppointment({ today: App.today().date, slotId, petId, ownerLastName, vaccines });
     if (!receipt.ok) {

@@ -140,7 +140,8 @@ export class App {
     this.dateInput.min = earliest;
     this.dateInput.max = latest;
     document.querySelector("#date-hint").textContent =
-      `From ${SiteStore.dateLabel(earliest)} to ${SiteStore.dateLabel(latest)}. Closed Sundays and Mondays.`;
+      `From ${SiteStore.dateLabel(earliest)} to ${SiteStore.dateLabel(latest)}. ` +
+      `Closed ${SiteStore.catalog().closedWeekdays.map((day) => `${day}s`).join(" and ")}.`;
     this.dateInput.value = SiteStore.nextOpenDate(today, "salon") ?? earliest;
     this.openSlots(this.picker());
     this.quoteHint.textContent = "Enter your dog's weight to see the price.";
@@ -182,7 +183,8 @@ export class App {
    * :param input: {weightLb, coat, service, location}.
    * :return: {ok: true, quote, ...state}, or a refusal.
    */
-  quote(input = {}) {
+  quote(input) {
+    input = input ?? {};
     const { weightLb, coat, service, location } = input;
     const result = this.store.quote({ weightLb, coat, service, location });
     if (!result.ok) {
@@ -201,7 +203,8 @@ export class App {
    * :param input: {date, service, location}.
    * :return: {ok: true, slots, ...state}, or a refusal.
    */
-  openSlots(input = {}) {
+  openSlots(input) {
+    input = input ?? {};
     const { date, service, location } = input;
     const result = this.store.openSlots({ today: App.today().date, date, service, location });
     if (!result.ok) {
@@ -220,7 +223,8 @@ export class App {
    * :param input: {slotId, service, weightLb, coat, location, dogName}.
    * :return: {ok: true, booking, ...state}, or a refusal.
    */
-  checkBooking(input = {}) {
+  checkBooking(input) {
+    input = input ?? {};
     const { slotId, service, weightLb, coat, location, dogName } = input;
     const clean = { slotId, service, weightLb, coat, location, dogName };
     const check = this.store.checkBooking({ today: App.today().date, ...clean });
@@ -240,7 +244,8 @@ export class App {
    * :param input: {slotId, service, weightLb, coat, location, dogName}.
    * :return: {ok: true, receipt, ...state}, or a refusal.
    */
-  book(input = {}) {
+  book(input) {
+    input = input ?? {};
     const { slotId, service, weightLb, coat, location, dogName } = input;
     const receipt = this.store.bookGroom({ today: App.today().date, slotId, service, weightLb, coat, location, dogName });
     if (!receipt.ok) {
@@ -342,7 +347,7 @@ export class App {
       return card;
     }));
     document.querySelector("#closed-note").textContent =
-      `Both are closed Sundays, Mondays, ${catalog.closedDates.map((entry) => `${entry.name} (${entry.label})`).join(" and ")}.`;
+      `Both are closed ${catalog.closedWeekdays.map((day) => `${day}s`).join(", ")}, ${catalog.closedDates.map((entry) => `${entry.name} (${entry.label})`).join(" and ")}.`;
   }
 
   /**

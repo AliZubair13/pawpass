@@ -148,7 +148,8 @@ export class SiteStore {
    * :param options.seed: A whole number that fixes the sequence of new references, so
    *   tests are repeatable. Any value works for the page.
    */
-  constructor({ seed = 20261220 } = {}) {
+  constructor(input) {
+    const { seed = 20261220 } = input ?? {};
     this.bookings = SiteStore.copy(SiteStore.SEEDED_BOOKINGS);
     this.holds = [];
     this.draft = null;
@@ -415,7 +416,8 @@ export class SiteStore {
    * :param input: {today, checkIn, checkOut}.
    * :return: A refusal, or {ok: true, nights} with the night dates.
    */
-  static checkStayDates({ today, checkIn, checkOut }) {
+  static checkStayDates(input) {
+    const { today, checkIn, checkOut } = input ?? {};
     if (!SiteStore.isDate(today)) {
       return SiteStore.refusal("Today's date must be a real date written as YYYY-MM-DD.", "today");
     }
@@ -624,7 +626,8 @@ export class SiteStore {
    * :return: {ok, size, rooms, nights: [{date, label, roomsLeft, roomsTotal}]}; when a
    *   night has too few rooms, ok is false and reason, field and fullNight name the first.
    */
-  availability({ checkIn, checkOut, size, today, rooms = 1 } = {}) {
+  availability(input) {
+    const { checkIn, checkOut, size, today, rooms = 1 } = input ?? {};
     if (!Object.hasOwn(SiteStore.ROOMS, size ?? "")) {
       return SiteStore.refusal('Choose a size: "small", "medium" or "large".', "size");
     }
@@ -664,7 +667,8 @@ export class SiteStore {
    * :return: {ok: true, nights: [{date, label, peak, sizes: {small: {left, total}, ...},
    *   full: [size ids with no room left]}]}, or a refusal.
    */
-  calendar({ today, days = 30 } = {}) {
+  calendar(input) {
+    const { today, days = 30 } = input ?? {};
     if (!SiteStore.isDate(today)) {
       return SiteStore.refusal("Today's date must be a real date written as YYYY-MM-DD.", "today");
     }
@@ -698,7 +702,8 @@ export class SiteStore {
    * :param input.dogs: [{name, weightLb, suite, addOns}].
    * :return: The quote, or a refusal.
    */
-  quoteStay({ today, checkIn, checkOut, dogs } = {}) {
+  quoteStay(input) {
+    const { today, checkIn, checkOut, dogs } = input ?? {};
     const stay = SiteStore.checkStayDates({ today, checkIn, checkOut });
     if (!stay.ok) {
       return stay;
@@ -766,8 +771,11 @@ export class SiteStore {
         peak: period !== null,
         peakName: period ? period.name : null,
         baseCents: baseCents,
+        base: SiteStore.money(baseCents),
         suiteCents: suiteCents,
+        suite: SiteStore.money(suiteCents),
         peakSurchargeCents: surchargeCents,
+        peakSurcharge: SiteStore.money(surchargeCents),
         rateCents: rateCents,
         rate: SiteStore.money(rateCents),
       };
@@ -818,7 +826,8 @@ export class SiteStore {
    * :return: {ok, missing: [ids], expiresBefore: [{vaccine, name, expires, expiresLabel}],
    *   checkOut}; when ok is false, reason and field say what to fix.
    */
-  static checkVaccinePolicy({ checkOut, vaccines } = {}) {
+  static checkVaccinePolicy(input) {
+    const { checkOut, vaccines } = input ?? {};
     if (!SiteStore.isDate(checkOut)) {
       return SiteStore.refusal("Choose a check-out date, written as YYYY-MM-DD.", "checkOut");
     }
@@ -953,7 +962,8 @@ export class SiteStore {
    * :param fields: Any of {checkIn, checkOut, ownerName, dogs}.
    * :return: {ok: true, draft, version}, or a refusal.
    */
-  createDraft(fields = {}) {
+  createDraft(fields) {
+    fields = fields ?? {};
     const problem = SiteStore.checkDraftFields(fields);
     if (problem) {
       return problem;
@@ -971,7 +981,8 @@ export class SiteStore {
    *   expectedVersion that must match the current version.
    * :return: {ok: true, draft, version}, or a refusal.
    */
-  updateDraft(changes = {}) {
+  updateDraft(changes) {
+    changes = changes ?? {};
     if (this.draft === null) {
       return SiteStore.refusal("There is no draft booking yet. Start one first.", "draft");
     }
@@ -1024,7 +1035,8 @@ export class SiteStore {
    * :param input.today: Today's date.
    * :return: {ok: true, version, quote, availability, vaccines}, or a refusal.
    */
-  checkHold({ draft, expectedVersion, today } = {}) {
+  checkHold(input) {
+    const { draft, expectedVersion, today } = input ?? {};
     const target = draft ?? this.draft;
     if (target === null || target === undefined) {
       return SiteStore.refusal("There is no draft booking to hold.", "draft");
@@ -1116,7 +1128,8 @@ export class SiteStore {
    * :param input.time: The time now, "HH:MM" on a 24-hour clock, for the hold expiry.
    * :return: The receipt, or a refusal.
    */
-  holdBooking({ draft, expectedVersion, today, time } = {}) {
+  holdBooking(input) {
+    const { draft, expectedVersion, today, time } = input ?? {};
     if (typeof time !== "string" || !SiteStore.TIME.test(time)) {
       return SiteStore.refusal("Pass the time now as HH:MM on a 24-hour clock.", "time");
     }

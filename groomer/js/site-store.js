@@ -142,7 +142,8 @@ export class SiteStore {
    * :param options.seed: A whole number that fixes the sequence of new references, so
    *   tests are repeatable. Any value works for the page.
    */
-  constructor({ seed = 20261220 } = {}) {
+  constructor(input) {
+    const { seed = 20261220 } = input ?? {};
     this.bookings = [];
     this.seed = Number.isInteger(seed) ? seed >>> 0 : 20261220;
   }
@@ -417,7 +418,8 @@ export class SiteStore {
    * :return: {ok: true, size, service, coat, location, minutes, lines, totalCents, total},
    *   or a refusal.
    */
-  static quote({ weightLb, coat, service, location } = {}) {
+  static quote(input) {
+    const { weightLb, coat, service, location } = input ?? {};
     const size = SiteStore.sizeFor(weightLb);
     if (!size.ok) {
       return size;
@@ -454,8 +456,11 @@ export class SiteStore {
       location: { id: place.id, name: place.name, where: place.where, address: place.address },
       minutes: chosen.minutes,
       serviceCents: chosen.prices[size.size],
+      servicePrice: SiteStore.money(chosen.prices[size.size]),
       coatSurchargeCents: coatCents,
+      coatSurcharge: SiteStore.money(coatCents),
       visitFeeCents: place.visitFeeCents,
+      visitFee: SiteStore.money(place.visitFeeCents),
       lines: lines,
       totalCents: totalCents,
       total: SiteStore.money(totalCents),
@@ -578,7 +583,8 @@ export class SiteStore {
    * :return: {ok: true, date, label, open, closedReason, hours, service, location, slots},
    *   or a refusal. A closed day has no slots.
    */
-  openSlots({ today, date, service, location } = {}) {
+  openSlots(input) {
+    const { today, date, service, location } = input ?? {};
     if (!SiteStore.isDate(today)) {
       return SiteStore.refusal("Today's date must be a real date written as YYYY-MM-DD.", "today");
     }
@@ -637,7 +643,8 @@ export class SiteStore {
    * :param input.dogName: The dog's name.
    * :return: {ok: true, dogName, slot, quote}, or a refusal.
    */
-  checkBooking({ today, slotId, service, weightLb, coat, location, dogName } = {}) {
+  checkBooking(input) {
+    const { today, slotId, service, weightLb, coat, location, dogName } = input ?? {};
     if (!SiteStore.isDate(today)) {
       return SiteStore.refusal("Today's date must be a real date written as YYYY-MM-DD.", "today");
     }
@@ -730,7 +737,8 @@ export class SiteStore {
    * :param input: The same as checkBooking.
    * :return: The receipt, or a refusal.
    */
-  bookGroom(input = {}) {
+  bookGroom(input) {
+    input = input ?? {};
     const check = this.checkBooking(input);
     if (!check.ok) {
       return check;
@@ -805,6 +813,9 @@ export class SiteStore {
         days: place.days.map((day) => SiteStore.WEEKDAY_NAMES[day]),
         hours: `${SiteStore.timeLabel(place.hours.open)} to ${SiteStore.timeLabel(place.hours.close)}`,
       })),
+      // Weekdays no location opens on, such as ["Sunday", "Monday"].
+      closedWeekdays: SiteStore.WEEKDAY_NAMES.filter((name, day) =>
+        !SiteStore.LOCATIONS.some((place) => place.days.includes(day))),
       closedDates: SiteStore.CLOSED_DATES.map((entry) => ({ ...SiteStore.dated(entry.date), name: entry.name })),
       maxAdvanceDays: SiteStore.MAX_ADVANCE_DAYS,
     };

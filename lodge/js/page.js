@@ -152,6 +152,28 @@ export class App {
     return `dog-${index}-${part === "addOns" ? "addons" : part}`;
   }
 
+  /**
+   * Add a label next to each date in a draft, such as checkInLabel "Thu, Dec 24, 2026".
+   *
+   * :param draft: The draft, or null.
+   * :return: A copy with labels, or null.
+   */
+  static labelDraft(draft) {
+    if (draft === null) {
+      return null;
+    }
+    const label = (date) => (date ? SiteStore.dateLabel(date) : null);
+    return {
+      ...draft,
+      checkInLabel: label(draft.checkIn),
+      checkOutLabel: label(draft.checkOut),
+      dogs: draft.dogs.map((dog) => ({
+        ...dog,
+        vaccineLabels: Object.fromEntries(Object.entries(dog.vaccines).map(([id, date]) => [id, label(date)])),
+      })),
+    };
+  }
+
   // ---- Start --------------------------------------------------------------------
 
   /**
@@ -193,7 +215,7 @@ export class App {
       },
       availability: this.availabilitySummary(today.date),
       version: this.store.version,
-      draft: this.store.currentDraft(),
+      draft: App.labelDraft(this.store.currentDraft()),
       latestQuote: SiteStore.copy(this.latestQuote),
       latestReview: SiteStore.copy(this.latestReview),
       latestReceipt: SiteStore.copy(this.latestReceipt),
@@ -272,7 +294,8 @@ export class App {
    * :param input.expectedVersion: Optional; the version the caller saw.
    * :return: {ok: true, ...state}, or a refusal.
    */
-  setDates({ checkIn, checkOut, expectedVersion } = {}) {
+  setDates(input) {
+    const { checkIn, checkOut, expectedVersion } = input ?? {};
     const today = App.today().date;
     const draft = this.store.currentDraft();
     const next = {
@@ -313,7 +336,8 @@ export class App {
    * :param input.expectedVersion: Optional; the version the caller saw.
    * :return: {ok: true, ...state}, or a refusal.
    */
-  setOwner({ ownerName, expectedVersion } = {}) {
+  setOwner(input) {
+    const { ownerName, expectedVersion } = input ?? {};
     if (typeof ownerName !== "string") {
       return SiteStore.refusal("Give your name as text.", "ownerName");
     }
@@ -338,7 +362,8 @@ export class App {
    * :param input.expectedVersion: Optional; the version the caller saw.
    * :return: {ok: true, ...state}, or a refusal.
    */
-  setDogs({ dogs, expectedVersion } = {}) {
+  setDogs(input) {
+    const { dogs, expectedVersion } = input ?? {};
     const problem = SiteStore.checkDogs(dogs);
     if (problem) {
       return problem;
@@ -390,7 +415,7 @@ export class App {
     this.latestQuote = { version: check.version, ...check.quote };
     this.latestReview = {
       version: check.version,
-      draft: this.store.currentDraft(),
+      draft: App.labelDraft(this.store.currentDraft()),
       quote: check.quote,
       vaccines: check.vaccines,
       holdHours: SiteStore.HOLD_HOURS,
@@ -410,7 +435,8 @@ export class App {
    * :param input.expectedVersion: The draft version the visitor reviewed.
    * :return: {ok: true, receipt, ...state}, or a refusal.
    */
-  hold({ expectedVersion } = {}) {
+  hold(input) {
+    const { expectedVersion } = input ?? {};
     const now = App.today();
     const receipt = this.store.holdBooking({ expectedVersion: expectedVersion, today: now.date, time: now.time });
     if (!receipt.ok) {
@@ -436,7 +462,8 @@ export class App {
    * :param input.expectedVersion: The draft version the visitor reviewed.
    * :return: The store's checkHold result.
    */
-  checkHold({ expectedVersion } = {}) {
+  checkHold(input) {
+    const { expectedVersion } = input ?? {};
     return this.store.checkHold({ expectedVersion: expectedVersion, today: App.today().date });
   }
 

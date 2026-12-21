@@ -141,7 +141,8 @@ export class SiteStore {
    * :param options.seed: A whole number that fixes the sequence of new references, so
    *   tests are repeatable. Any value works for the page.
    */
-  constructor({ seed = 20261220 } = {}) {
+  constructor(input) {
+    const { seed = 20261220 } = input ?? {};
     // Slot ids booked in this page.
     this.taken = new Set();
     // Renewals by pet ID, then vaccine id: {given, expires}.
@@ -428,7 +429,8 @@ export class SiteStore {
    * :return: {ok: true, from, to, days: [{date, label, open, closedReason, hours, slots}],
    *   availableCount}, or a refusal. Closed days have no slots.
    */
-  openSlots({ today, fromDate, days = 14 } = {}) {
+  openSlots(input) {
+    const { today, fromDate, days = 14 } = input ?? {};
     if (!SiteStore.isDate(today)) {
       return SiteStore.refusal("Today's date must be a real date written as YYYY-MM-DD.", "today");
     }
@@ -596,7 +598,8 @@ export class SiteStore {
    * :param input.ownerLastName: The owner's last name.
    * :return: {ok: true, pet: {petId, name, breed, weightLb, vaccines}}, or a refusal.
    */
-  lookupRecord({ petId, ownerLastName } = {}) {
+  lookupRecord(input) {
+    const { petId, ownerLastName } = input ?? {};
     const problem = SiteStore.checkIdentityInput(petId, ownerLastName);
     if (problem) {
       return problem;
@@ -636,7 +639,8 @@ export class SiteStore {
    * :param input.validThrough: The date each must be valid through, "YYYY-MM-DD".
    * :return: {ok: true, validThrough, vaccines: [{name, valid, expires}]}, or a refusal.
    */
-  vaccineStatus({ petId, ownerLastName, vaccines, validThrough } = {}) {
+  vaccineStatus(input) {
+    const { petId, ownerLastName, vaccines, validThrough } = input ?? {};
     const problem = SiteStore.checkIdentityInput(petId, ownerLastName);
     if (problem) {
       return problem;
@@ -676,7 +680,8 @@ export class SiteStore {
    * :return: {ok: true, slot, pet: {petId, name}, vaccines, totalCents, total, renewsThrough},
    *   or a refusal.
    */
-  checkBooking({ today, slotId, petId, ownerLastName, vaccines } = {}) {
+  checkBooking(input) {
+    const { today, slotId, petId, ownerLastName, vaccines } = input ?? {};
     if (!SiteStore.isDate(today)) {
       return SiteStore.refusal("Today's date must be a real date written as YYYY-MM-DD.", "today");
     }
@@ -746,7 +751,8 @@ export class SiteStore {
    * :param input: The same as checkBooking.
    * :return: The receipt, or a refusal.
    */
-  bookAppointment(input = {}) {
+  bookAppointment(input) {
+    input = input ?? {};
     const check = this.checkBooking(input);
     if (!check.ok) {
       return check;

@@ -159,3 +159,12 @@ test("a missing dog name is refused before anything else", () => {
   const store = new SiteStore();
   assertRefusal(store.checkBooking({ today: TODAY, ...dog, dogName: "  ", service: "bath", location: "salon", slotId: `${TUESDAY}T09:00` }), "dogName");
 });
+
+test("operations refuse a null or missing input instead of throwing", () => {
+  const store = new SiteStore();
+  for (const name of ["quote", "openSlots", "checkBooking", "bookGroom"]) {
+    for (const input of [null, undefined]) {
+      assert.equal(store[name](input).ok, false, `${name}(${input})`);
+    }
+  }
+});
