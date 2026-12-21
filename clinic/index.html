@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Riverside Animal Clinic: vaccine boosters, appointment times and a private check of your pet's vaccine status.">
+    <title>Riverside Animal Clinic · Vaccines and appointments</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="js/page.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#book">Skip to booking</a>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="#top" aria-label="Riverside Animal Clinic, home">
+          <img src="favicon.svg" alt="" width="32" height="32">
+          <span>Riverside <strong>Animal Clinic</strong></span>
+        </a>
+        <nav aria-label="Main navigation">
+          <a href="#services">Services</a>
+          <a href="#calendar-section">Times</a>
+          <a href="#check">Vaccine check</a>
+          <a href="#book">Book</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero" aria-labelledby="hero-heading">
+        <div class="wrap">
+          <p class="eyebrow">Neighborhood vet care</p>
+          <h1 id="hero-heading">Riverside Animal Clinic</h1>
+          <p class="tagline">Boosters in half an hour, records you can check any time, and a vet who knows your pet by name.</p>
+          <p id="demo-banner" class="demo-banner" role="note">Demo business. Bookings are simulated and no payment is taken.</p>
+        </div>
+      </section>
+
+      <section id="services" class="section" aria-labelledby="services-heading">
+        <div class="wrap">
+          <h2 id="services-heading">Services and prices</h2>
+          <p id="services-intro"></p>
+          <div class="table-scroll" role="region" aria-labelledby="prices-caption" tabindex="0">
+            <table class="rates">
+              <caption id="prices-caption">Vaccine boosters</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Vaccine</th>
+                  <th scope="col">Protects against</th>
+                  <th scope="col">Price</th>
+                </tr>
+              </thead>
+              <tbody id="prices-body"></tbody>
+            </table>
+          </div>
+          <div class="two-col">
+            <div>
+              <h3>Opening hours</h3>
+              <dl id="hours" class="hours"></dl>
+            </div>
+            <div>
+              <h3>Closed on</h3>
+              <ul id="closed-dates" class="notes"></ul>
+              <p id="booking-rules" class="hint"></p>
+            </div>
+          </div>
+          <noscript><p>Please turn on JavaScript to see our prices and book an appointment.</p></noscript>
+        </div>
+      </section>
+
+      <section id="calendar-section" class="section section-alt" aria-labelledby="calendar-heading">
+        <div class="wrap">
+          <h2 id="calendar-heading">Appointment times</h2>
+          <p id="calendar-intro">Open times for the next 14 days, starting tomorrow. Pick one to fill in the booking form.</p>
+          <ul class="legend" aria-label="Legend">
+            <li><span class="swatch swatch-open" aria-hidden="true"></span><span>Open time</span></li>
+            <li><span class="swatch swatch-taken" aria-hidden="true"></span><span>Taken</span></li>
+          </ul>
+          <ol id="calendar" class="days"></ol>
+        </div>
+      </section>
+
+      <section id="check" class="section" aria-labelledby="check-heading">
+        <div class="wrap">
+          <h2 id="check-heading">Check my pet's vaccines</h2>
+          <p>Find out whether your pet's vaccines are valid through a date, such as the last day of a boarding stay.
+            The answer shows only each vaccine's status and expiry date, nothing else from the record.</p>
+          <aside class="try-it" aria-labelledby="try-it-heading">
+            <h3 id="try-it-heading">Try it</h3>
+            <p>These demo pets are fictional. Use a pet ID with its owner's last name.</p>
+            <ul id="try-it-list" class="try-list"></ul>
+          </aside>
+          <div class="check-layout">
+            <form id="check-form" class="group stack" novalidate>
+              <div class="row">
+                <div class="field">
+                  <label for="check-pet-id">Pet ID</label>
+                  <input id="check-pet-id" name="petId" autocomplete="off" autocapitalize="characters" maxlength="40" aria-describedby="check-pet-id-error" required>
+                  <p id="check-pet-id-error" class="field-error" aria-live="polite"></p>
+                </div>
+                <div class="field">
+                  <label for="check-last-name">Owner last name</label>
+                  <input id="check-last-name" name="ownerLastName" autocomplete="family-name" maxlength="40" aria-describedby="check-last-name-error" required>
+                  <p id="check-last-name-error" class="field-error" aria-live="polite"></p>
+                </div>
+              </div>
+              <div class="field">
+                <label for="check-valid-through">Valid through</label>
+                <input id="check-valid-through" name="validThrough" type="date" aria-describedby="check-valid-through-hint check-valid-through-error" required>
+                <p id="check-valid-through-hint" class="hint">For a boarding or grooming visit, use the last day of the visit.</p>
+                <p id="check-valid-through-error" class="field-error" aria-live="polite"></p>
+              </div>
+              <fieldset id="check-vaccines" class="subgroup" aria-describedby="check-vaccines-error">
+                <legend>Vaccines to check</legend>
+                <div id="check-vaccine-options" class="checks-inline"></div>
+                <p id="check-vaccines-error" class="field-error" aria-live="polite"></p>
+              </fieldset>
+              <div class="form-actions">
+                <button type="submit" class="button-primary">Check vaccines</button>
+              </div>
+            </form>
+            <section id="check-result" class="result" aria-labelledby="check-result-heading" tabindex="-1" hidden>
+              <h3 id="check-result-heading"></h3>
+              <ul id="check-result-list" class="status-list"></ul>
+              <p class="hint">This is all the check shares: no name, breed, weight or other records.</p>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section id="book" class="section section-alt" aria-labelledby="book-heading">
+        <div class="wrap">
+          <h2 id="book-heading">Book a booster</h2>
+          <form id="booking-form" class="group stack booking-form" novalidate>
+            <div class="field">
+              <label for="slot">Appointment time</label>
+              <select id="slot" name="slotId" aria-describedby="slot-error" required></select>
+              <p id="slot-error" class="field-error" aria-live="polite"></p>
+            </div>
+            <div class="row">
+              <div class="field">
+                <label for="book-pet-id">Pet ID</label>
+                <input id="book-pet-id" name="petId" autocomplete="off" autocapitalize="characters" maxlength="40" aria-describedby="book-pet-id-error" required>
+                <p id="book-pet-id-error" class="field-error" aria-live="polite"></p>
+              </div>
+              <div class="field">
+                <label for="book-last-name">Owner last name</label>
+                <input id="book-last-name" name="ownerLastName" autocomplete="family-name" maxlength="40" aria-describedby="book-last-name-error" required>
+                <p id="book-last-name-error" class="field-error" aria-live="polite"></p>
+              </div>
+            </div>
+            <fieldset id="book-vaccines" class="subgroup" aria-describedby="book-vaccines-error">
+              <legend>Vaccines to give</legend>
+              <div id="book-vaccine-options" class="checks-inline"></div>
+              <p id="book-vaccines-error" class="field-error" aria-live="polite"></p>
+            </fieldset>
+            <div class="form-actions">
+              <button type="submit" class="button-primary">Check booking</button>
+              <p id="book-status" class="status" role="status"></p>
+            </div>
+          </form>
+
+          <section id="book-review" class="review" aria-labelledby="book-review-heading" tabindex="-1" hidden>
+            <h3 id="book-review-heading">Confirm your appointment</h3>
+            <dl id="book-review-details" class="details"></dl>
+            <p id="book-review-error" class="field-error" role="alert"></p>
+            <button id="book-button" type="button" class="button-primary">Book appointment</button>
+            <p class="hint" id="book-note"></p>
+          </section>
+
+          <section id="receipt" class="receipt" aria-labelledby="receipt-heading" tabindex="-1" hidden>
+            <p class="eyebrow">Booking reference <span id="receipt-reference"></span></p>
+            <h3 id="receipt-heading">Appointment booked</h3>
+            <dl id="receipt-details" class="details"></dl>
+            <p class="hint" id="receipt-note"></p>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <p><strong>Riverside Animal Clinic</strong> · 3 Ferry Street, Riverbend · Walk-ins welcome for nail trims</p>
+        <p>A fictional business. Bookings are simulated and no payment is taken.</p>
+      </div>
+    </footer>
+  </body>
+</html>
