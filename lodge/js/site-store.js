@@ -95,7 +95,7 @@ export class SiteStore {
   static MIN_NIGHTS = 1;
   static MAX_NIGHTS = 21;
   static MAX_ADVANCE_DAYS = 90;
-  static MAX_DOGS = 4;
+  static MAX_DOGS = 3;
   static MAX_NAME_LENGTH = 40;
 
   /**
@@ -330,6 +330,82 @@ export class SiteStore {
     return SiteStore.ADD_ONS.find((addOn) => addOn.id === id) || null;
   }
 
+  /**
+   * Work out the check-in dates open for booking: from tomorrow up to MAX_ADVANCE_DAYS
+   * after today.
+   *
+   * :param today: Today's date, already checked.
+   * :return: {earliest, latest} as "YYYY-MM-DD" dates.
+   */
+  static bookableRange(today) {
+    return {
+      earliest: SiteStore.addDays(today, 1),
+      latest: SiteStore.addDays(today, SiteStore.MAX_ADVANCE_DAYS),
+    };
+  }
+
+  /**
+   * Describe the vaccine policy in plain language, for the page and the assistant.
+   *
+   * :return: The policy text.
+   */
+  static vaccinePolicyText() {
+    const names = SiteStore.VACCINES.map((vaccine) => vaccine.name);
+    const list = `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+    return `Every dog needs current ${list} vaccines, each valid through the check-out date. ` +
+      "A vaccine that expires on the check-out day itself is fine; one that expires the day before is not. " +
+      "Enter each expiry date from your dog's vaccine certificate when you book.";
+  }
+
+  /**
+   * Describe what the lodge sells and its rules, with prices as the page shows them.
+   *
+   * :return: Plain JSON: sizes with rates, suite, peak periods, add-ons, discounts,
+   *   deposit, stay limits and the vaccine policy.
+   */
+  static catalog() {
+    const rate = (cents) => ({ cents: cents, display: SiteStore.money(cents) });
+    const peak = (cents) => cents + SiteStore.percentOf(cents, SiteStore.PEAK_SURCHARGE_PERCENT);
+    return {
+      business: SiteStore.BUSINESS.name,
+      sizes: SiteStore.SIZES.map((size) => ({
+        id: size.id,
+        name: size.name,
+        weight: size.description,
+        rooms: SiteStore.ROOMS[size.id],
+        nightly: rate(SiteStore.NIGHTLY_RATES[size.id]),
+        peakNightly: rate(peak(SiteStore.NIGHTLY_RATES[size.id])),
+        suiteNightly: rate(SiteStore.NIGHTLY_RATES[size.id] + SiteStore.SUITE_CENTS),
+        peakSuiteNightly: rate(peak(SiteStore.NIGHTLY_RATES[size.id] + SiteStore.SUITE_CENTS)),
+      })),
+      suite: { perNight: rate(SiteStore.SUITE_CENTS) },
+      peak: {
+        surchargePercent: SiteStore.PEAK_SURCHARGE_PERCENT,
+        periods: SiteStore.PEAK_PERIODS.map((period) => ({
+          name: period.name,
+          start: SiteStore.dated(period.start),
+          end: SiteStore.dated(period.end),
+        })),
+      },
+      addOns: SiteStore.ADD_ONS.map((addOn) => ({
+        id: addOn.id, name: addOn.name, perNight: rate(addOn.centsPerNight),
+      })),
+      multiDogDiscountPercent: SiteStore.MULTI_DOG_DISCOUNT_PERCENT,
+      depositPercent: SiteStore.DEPOSIT_PERCENT,
+      holdHours: SiteStore.HOLD_HOURS,
+      stay: {
+        minNights: SiteStore.MIN_NIGHTS,
+        maxNights: SiteStore.MAX_NIGHTS,
+        maxAdvanceDays: SiteStore.MAX_ADVANCE_DAYS,
+        maxDogs: SiteStore.MAX_DOGS,
+      },
+      vaccinePolicy: {
+        vaccines: SiteStore.VACCINES.map((vaccine) => ({ ...vaccine })),
+        text: SiteStore.vaccinePolicyText(),
+      },
+    };
+  }
+
   // ---- Input checks shared by the operations ------------------------------------
 
   /**
@@ -349,8 +425,7 @@ export class SiteStore {
     if (!SiteStore.isDate(checkOut)) {
       return SiteStore.refusal("Choose a check-out date, written as YYYY-MM-DD.", "checkOut");
     }
-    const earliest = SiteStore.addDays(today, 1);
-    const latest = SiteStore.addDays(today, SiteStore.MAX_ADVANCE_DAYS);
+    const { earliest, latest } = SiteStore.bookableRange(today);
     if (checkIn < earliest) {
       return SiteStore.refusal(
         `Check-in must be ${SiteStore.dateLabel(earliest)} or later.`, "checkIn",
@@ -579,6 +654,38 @@ export class SiteStore {
       };
     }
     return result;
+  }
+
+  /**
+   * Show rooms left of every size for each night from tomorrow, for the calendar strip.
+   *
+   * :param input.today: Today's date.
+   * :param input.days: How many nights to show, 1 to MAX_ADVANCE_DAYS; 30 by default.
+   * :return: {ok: true, nights: [{date, label, peak, sizes: {small: {left, total}, ...},
+   *   full: [size ids with no room left]}]}, or a refusal.
+   */
+  calendar({ today, days = 30 } = {}) {
+    if (!SiteStore.isDate(today)) {
+      return SiteStore.refusal("Today's date must be a real date written as YYYY-MM-DD.", "today");
+    }
+    if (!Number.isInteger(days) || days < 1 || days > SiteStore.MAX_ADVANCE_DAYS) {
+      return SiteStore.refusal(`Days must be a whole number from 1 to ${SiteStore.MAX_ADVANCE_DAYS}.`, "days");
+    }
+    const nights = [];
+    for (let offset = 1; offset <= days; offset += 1) {
+      const date = SiteStore.addDays(today, offset);
+      const sizes = {};
+      const full = [];
+      for (const size of SiteStore.SIZES) {
+        const left = this.roomsLeft(size.id, date);
+        sizes[size.id] = { left: left, total: SiteStore.ROOMS[size.id] };
+        if (left === 0) {
+          full.push(size.id);
+        }
+      }
+      nights.push({ ...SiteStore.dated(date), peak: SiteStore.peakPeriodFor(date) !== null, sizes: sizes, full: full });
+    }
+    return { ok: true, nights: nights };
   }
 
   /**

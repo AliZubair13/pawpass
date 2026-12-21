@@ -331,3 +331,34 @@ test("results are copies, so changing them does not change the store", () => {
   created.draft.dogs[0].weightLb = 99;
   assert.equal(store.currentDraft().dogs[0].weightLb, 15);
 });
+
+// ---- Calendar and catalog -------------------------------------------------------
+
+test("the calendar shows 30 nights from tomorrow and marks full nights", () => {
+  const result = new SiteStore().calendar({ today: TODAY });
+  assert.equal(result.ok, true);
+  assert.equal(result.nights.length, 30);
+  assert.equal(result.nights[0].date, "2026-12-21");
+  assert.equal(result.nights[29].date, "2027-01-19");
+  const newYearsEve = result.nights.find((night) => night.date === "2026-12-31");
+  assert.deepEqual(newYearsEve.full, ["large"]);
+  assert.equal(newYearsEve.peak, true);
+  const christmasEve = result.nights.find((night) => night.date === "2026-12-24");
+  assert.deepEqual(christmasEve.sizes.medium, { left: 1, total: 6 });
+  assertRefusal(new SiteStore().calendar({ today: TODAY, days: 0 }), "days");
+});
+
+test("the catalog carries prices as cents and display strings", () => {
+  const catalog = SiteStore.catalog();
+  const large = catalog.sizes.find((size) => size.id === "large");
+  assert.deepEqual(large.nightly, { cents: 6500, display: "$65.00" });
+  assert.deepEqual(large.peakNightly, { cents: 7800, display: "$78.00" });
+  assert.equal(catalog.suite.perNight.display, "$15.00");
+  assert.equal(catalog.peak.periods[0].start.label, "Thu, Dec 24, 2026");
+  assert.match(catalog.vaccinePolicy.text, /Rabies, DHPP and Bordetella/);
+});
+
+test("a booking can include at most 3 dogs", () => {
+  const dogs = [dog("A", 10), dog("B", 10), dog("C", 10), dog("D", 10)];
+  assertRefusal(new SiteStore().quoteStay({ today: TODAY, checkIn: "2027-01-05", checkOut: "2027-01-06", dogs }), "dogs");
+});
