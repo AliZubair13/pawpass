@@ -1,0 +1,37 @@
+# PawPass: project rules
+
+Three fictional local businesses, each a separate static website on its own origin. In a later step each one gets an assistant built with the Open Agentic Web reference runtime.
+- lodge/   Hudson Paws Lodge: dog boarding (the main site)
+- clinic/  Riverside Animal Clinic: vet with vaccine records and appointments
+- groomer/ Suds & Snips: grooming, including visits at the lodge on checkout mornings
+
+Reference repo (read-only, never edit): ../agentic-web, pinned at commit 588a6b1.
+Before designing code structure, read:
+- ../agentic-web/skills/agentify-website/references/site_actions.md, section "Prepare the site code first"
+- ../agentic-web/examples/marrow_point_pizza/ (a plain site)
+- ../agentic-web/examples/marrow_point_pizza_agentified/script.js (the App.page pattern)
+
+## Current scope: plain sites only
+No assistant, no runtime/ folder, no agent-manifest.json and no network files yet. Those come in the next step.
+
+## Layout of each site folder
+- index.html, styles.css, favicon.svg (simple inline-drawn SVG)
+- js/site-store.js: `export class SiteStore`. All business data (as static fields) and all business rules. A pure ES module: no DOM, no fetch, no Date.now() inside rules. Every function that depends on the date takes `today` ("YYYY-MM-DD") as an argument. It must import cleanly in Node and in a browser.
+- js/page.js: `export class App` with exactly one instance, `App.page`, created at startup. It has a `state()` reader that returns plain JSON copies, plus one method per operation. It renders the DOM. The page's own buttons and forms call these same methods. Loaded with <script type="module">.
+- tests/*.test.mjs: node:test and node:assert only, no npm dependencies. `node --test` run from the site folder must pass.
+- _headers (Cloudflare Pages format).
+
+## Rules every operation follows
+- Check the whole input first. Refuse by returning {ok:false, reason, field} and change nothing. Throw only on unexpected bugs.
+- Money is integer cents inside the code. Results include both the cents and a display string such as "$145.00".
+- Each date is given both as "YYYY-MM-DD" and as a label such as "Thu, Dec 24, 2026". Work out today and bookable ranges from the `today` argument on every call; the page passes the real date each time.
+- Each irreversible operation has a separate read-only check function that it calls first, and that the page can call before showing a confirmation.
+- State that an irreversible operation depends on, such as a draft booking, has a `version` counter. The operation takes `expectedVersion` and refuses a mismatch.
+- Everything is simulated: no payment, no network calls, state kept in page memory. Every page shows the banner "Demo business. Bookings are simulated and no payment is taken."
+
+## Style
+- Plain HTML, CSS and JS. No frameworks, build step, CDNs, external fonts or photos.
+- A warm, clean, consistent look on each site, each with its own accent color.
+- Accessible: a label on every input, visible focus, works at 360px wide.
+- Fictional names only. No real brands or logos.
+- Commit after each finished task with a clear message.
