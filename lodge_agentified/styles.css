@@ -1,0 +1,878 @@
+/* Hudson Paws Lodge: warm cream page, pine-green accent. */
+
+:root {
+  --bg: #fbf6ee;
+  --surface: #fffdf9;
+  --surface-alt: #f4ece0;
+  --ink: #2b2118;
+  --muted: #6a5848;
+  --line: #e3d6c3;
+  --accent: #2f6b4f;
+  --accent-dark: #22513b;
+  --accent-soft: #e2eee6;
+  --amber: #9a5512;
+  --amber-soft: #fbe9d3;
+  --danger: #a3301c;
+  --danger-soft: #fbe3dd;
+  --focus: #c4610f;
+  --radius: 12px;
+  --shadow: 0 1px 2px rgba(60, 40, 20, 0.06), 0 6px 18px rgba(60, 40, 20, 0.06);
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.55 var(--sans);
+  -webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--serif);
+  line-height: 1.2;
+  margin: 0 0 0.5em;
+}
+
+h2 {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+}
+
+h3 {
+  font-size: 1.3rem;
+}
+
+h4 {
+  font-size: 1.05rem;
+}
+
+p {
+  margin: 0 0 0.75em;
+}
+
+a {
+  color: var(--accent-dark);
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.wrap {
+  width: min(1100px, 100% - 2rem);
+  margin-inline: auto;
+}
+
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  background: var(--accent-dark);
+  color: #fff;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  z-index: 10;
+}
+
+.skip-link:focus {
+  top: 1rem;
+}
+
+/* Header */
+
+.site-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  padding-block: 0.75rem;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--serif);
+  font-size: 1.2rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.brand strong {
+  color: var(--accent);
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+nav a {
+  color: var(--muted);
+  text-decoration: none;
+  font-weight: 600;
+  padding: 0.25rem 0;
+}
+
+nav a:hover {
+  color: var(--accent-dark);
+  text-decoration: underline;
+}
+
+/* Hero */
+
+.hero {
+  background:
+    radial-gradient(circle at 85% 20%, rgba(47, 107, 79, 0.14), transparent 45%),
+    linear-gradient(180deg, var(--surface-alt), var(--bg));
+  padding-block: clamp(2.5rem, 8vw, 5rem);
+}
+
+.eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 0.5rem;
+}
+
+.hero h1 {
+  font-size: clamp(2.2rem, 8vw, 3.6rem);
+  margin-bottom: 0.3em;
+}
+
+.tagline {
+  font-size: clamp(1.05rem, 2.6vw, 1.3rem);
+  color: var(--muted);
+  max-width: 36rem;
+}
+
+.demo-banner {
+  display: inline-block;
+  margin-top: 1rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px dashed var(--amber);
+  background: var(--amber-soft);
+  color: #6b3a0a;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+/* Sections */
+
+.section {
+  padding-block: clamp(2rem, 6vw, 3.5rem);
+}
+
+.section-alt {
+  background: var(--surface-alt);
+}
+
+.notes {
+  padding-left: 1.2rem;
+  margin: 1rem 0 0;
+  max-width: 48rem;
+}
+
+.notes li {
+  margin-bottom: 0.4rem;
+}
+
+.policy {
+  max-width: 48rem;
+  font-size: 1.05rem;
+  background: var(--surface);
+  border-left: 4px solid var(--accent);
+  padding: 1rem 1.25rem;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  box-shadow: var(--shadow);
+}
+
+/* Rates table */
+
+.table-scroll {
+  overflow-x: auto;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  background: var(--surface);
+}
+
+.rates {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 320px;
+}
+
+.rates caption {
+  text-align: left;
+  font-weight: 700;
+  padding: 0.75rem 1rem 0.25rem;
+}
+
+.rates th,
+.rates td {
+  padding: 0.6rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.rates thead th {
+  font-size: 0.85rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.rates tbody tr:last-child th,
+.rates tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.rates td {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.size-name {
+  display: block;
+  font-weight: 700;
+}
+
+.size-weight {
+  display: block;
+  font-weight: 400;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* Availability */
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+  font-size: 0.9rem;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  display: inline-block;
+}
+
+.swatch-open {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+}
+
+.swatch-low {
+  background: var(--amber-soft);
+  border: 1px solid var(--amber);
+}
+
+.swatch-full {
+  background: var(--danger);
+}
+
+.calendar-scroll {
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+  scroll-snap-type: x proximity;
+}
+
+.calendar {
+  display: flex;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem;
+}
+
+.night {
+  flex: 0 0 7.25rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.6rem;
+  scroll-snap-align: start;
+  position: relative;
+}
+
+.night.has-full {
+  border-color: var(--danger);
+}
+
+.night-head {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0.4rem;
+}
+
+.night-weekday {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.night-date {
+  font-weight: 700;
+  font-family: var(--serif);
+}
+
+.peak-tag {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: var(--amber-soft);
+  color: #6b3a0a;
+  border: 1px solid var(--amber);
+  border-radius: 999px;
+  padding: 0 0.45rem;
+}
+
+.night .peak-tag {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.5rem;
+}
+
+.night-sizes {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.size-left {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  border-radius: 6px;
+  padding: 0.1rem 0.35rem;
+}
+
+.size-open {
+  background: var(--accent-soft);
+}
+
+.size-low {
+  background: var(--amber-soft);
+}
+
+.size-full {
+  background: var(--danger);
+  color: #fff;
+  font-weight: 700;
+}
+
+.size-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* Booking */
+
+.booking-layout {
+  display: grid;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .booking-layout {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+
+  .quote-panel {
+    position: sticky;
+    top: 1rem;
+  }
+}
+
+.booking-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.group {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 1rem 1.1rem 1.1rem;
+  margin: 0;
+  min-width: 0;
+  box-shadow: var(--shadow);
+}
+
+.group > legend {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 1.15rem;
+  padding: 0 0.35rem;
+}
+
+.subgroup {
+  border: 0;
+  border-top: 1px solid var(--line);
+  padding: 0.75rem 0 0;
+  margin: 0.75rem 0 0;
+  min-width: 0;
+}
+
+.subgroup > legend {
+  font-weight: 700;
+  font-size: 0.95rem;
+  padding: 0 0.35rem 0 0;
+}
+
+.row {
+  display: grid;
+  gap: 0 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.row-3 {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-bottom: 0.25rem;
+}
+
+label {
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+input[type="text"],
+input:not([type]),
+input[type="number"],
+input[type="date"] {
+  font: inherit;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid #c9b8a1;
+  border-radius: 8px;
+  padding: 0.5rem 0.65rem;
+  min-height: 2.6rem;
+  width: 100%;
+  min-width: 0;
+}
+
+input[aria-invalid="true"] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.35rem 0;
+}
+
+.check input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--accent);
+  flex: none;
+}
+
+.check label {
+  font-weight: 500;
+  margin: 0;
+}
+
+.hint {
+  font-size: 0.875rem;
+  color: var(--muted);
+  margin: 0.25rem 0 0;
+}
+
+.field-error {
+  color: var(--danger);
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin: 0.2rem 0 0;
+}
+
+.field-error:empty {
+  display: none;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.button-primary,
+.button-secondary {
+  border-radius: 999px;
+  padding: 0.65rem 1.4rem;
+  font-weight: 700;
+  min-height: 2.75rem;
+}
+
+.button-primary {
+  background: var(--accent);
+  border: 2px solid var(--accent);
+  color: #fff;
+}
+
+.button-primary:hover {
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
+}
+
+.button-secondary {
+  background: transparent;
+  border: 2px solid var(--accent);
+  color: var(--accent-dark);
+  justify-self: start;
+}
+
+.button-secondary:hover {
+  background: var(--accent-soft);
+}
+
+.button-link {
+  background: none;
+  border: 0;
+  padding: 0.25rem 0;
+  margin-top: 0.75rem;
+  color: var(--danger);
+  text-decoration: underline;
+  font-weight: 600;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.status {
+  margin: 0;
+  font-weight: 600;
+}
+
+.dogs {
+  display: grid;
+  gap: 1rem;
+}
+
+/* Quote */
+
+.quote-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 1rem 1.1rem;
+  box-shadow: var(--shadow);
+}
+
+.quote-dates {
+  font-weight: 600;
+}
+
+.quote-dog {
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.lines {
+  margin: 0;
+}
+
+.lines .detail {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.15rem 0;
+}
+
+.lines dt {
+  color: var(--muted);
+}
+
+.lines dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+
+.totals {
+  border-top: 2px solid var(--ink);
+  margin-top: 0.75rem;
+  padding-top: 0.5rem;
+}
+
+.totals .detail:first-child dt,
+.totals .detail:first-child dd {
+  color: var(--ink);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+details {
+  margin-top: 0.35rem;
+  font-size: 0.9rem;
+}
+
+summary {
+  cursor: pointer;
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+/* A dog's pending clinic boosters, closed until needed. */
+.boosters {
+  margin-top: 0.75rem;
+}
+
+.boosters .subgroup {
+  margin-top: 0.5rem;
+}
+
+.night-lines {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+}
+
+/* Review and receipt */
+
+.review,
+.receipt {
+  margin-top: 1.5rem;
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--line);
+}
+
+.receipt {
+  border: 2px solid var(--accent);
+  background: linear-gradient(180deg, var(--accent-soft), var(--surface) 7rem);
+}
+
+.details {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0 0 1rem;
+}
+
+.details .detail {
+  display: grid;
+  grid-template-columns: minmax(7rem, 11rem) 1fr;
+  gap: 0.75rem;
+}
+
+.details dt {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.details dd {
+  margin: 0;
+}
+
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@media (max-width: 480px) {
+  .rates {
+    min-width: 0;
+    font-size: 0.9rem;
+  }
+
+  .rates th,
+  .rates td {
+    padding: 0.5rem 0.45rem;
+  }
+
+  .rates th:first-child {
+    padding-left: 0.75rem;
+  }
+
+  .rates thead th {
+    font-size: 0.72rem;
+    letter-spacing: 0.02em;
+  }
+
+  .details .detail {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .header-inner {
+    justify-content: center;
+  }
+}
+
+/* Footer */
+
+.site-footer {
+  border-top: 1px solid var(--line);
+  padding-block: 1.5rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Assistant layout, from the agentify-website template, in the lodge's palette. */
+.assistant { margin-top: 0; }
+.assistant-note { color: var(--muted); font-size: 0.9rem; }
+/* The partner list under the vaccine policy. */
+.partner-list { margin: 0.5rem 0 0; padding-left: 1.1rem; }
+
+/* The runtime reads these variables for its chat, settings and agent panels.
+   The chat background below also uses --ns-bg. White text sits on --ns-primary (the
+   visitor's messages, Send, and the chat form and settings buttons) and on --ns-accent
+   (Send while a turn is steered), so give both at least 4.5:1 contrast with white.
+   --ns-accent also underlines the chat header. */
+#agent-app {
+  --ns-font: var(--sans);
+  --ns-bg: #fffdf9;
+  --ns-fg: #2b2118;
+  --ns-primary: #22513b;
+  --ns-accent: #2f6b4f;
+  --ns-border: #e3d6c3;
+  --ns-panelbg: #fffdf9;
+  --ns-msgbg: #f4ece0;
+  --ns-muted: #6a5848;
+}
+
+.assistant-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+/* Set the height once the runtime has mounted the chat, so a failed load leaves no
+   empty box. */
+#agent-app.ns-composed-app [data-ns-slot="chat"] { height: 720px; }
+/* The runtime gives the chat no background of its own. Keep --ns-msgbg different from
+   --ns-bg, or bot replies lose their bubble. */
+#agent-app .ns-chat { background: var(--ns-bg); }
+
+/* Site-wide form rules often stretch the runtime's own controls. Undo them here. */
+#agent-app input[type="checkbox"],
+#agent-app input[type="radio"] { width: auto; }
+#agent-app .ns-header { flex-wrap: wrap; }
+/* Site label rules add margins and bold text, and the inputs inside the labels inherit
+   the weight. */
+#agent-app .ns-settings-body label { margin: 4px 0; font-weight: 400; }
+/* Chat forms label radio groups with a legend, so site legend fonts would reach them. */
+#agent-app .ns-w-label { font-family: inherit; }
+/* Site label rules add margins to chat form fields and make their options bold. */
+#agent-app .ns-widget label { margin: 0; }
+#agent-app .ns-w-radio label,
+#agent-app .ns-w-multi label,
+#agent-app .ns-w-toggle { font-weight: 400; }
+/* The runtime sizes radio and multi-choice options but not the checkbox label. */
+#agent-app .ns-w-toggle { font-size: 13px; }
+/* The runtime spaces its buttons with gap. A site's button margin pushes Send below the input. */
+#agent-app button { margin: 0; }
+/* Chat choices are buttons with a light background. A site's button color can hide their
+   titles. */
+#agent-app .ns-w-choice { color: var(--ns-fg); }
+/* A site's button:hover background also reaches the runtime's plain buttons, behind
+   their dark text. Keep the runtime's own backgrounds. */
+#agent-app .ns-devtoggle:not(.on):hover,
+#agent-app .ns-modal-close:hover { background: transparent; }
+#agent-app .ns-w-choice:disabled:hover { background: #fafbfc; }
+/* The runtime's message rule hides the partner consent card's own background, and its
+   Decline label then has too little contrast. */
+#agent-app .ns-consent { background: #fffbeb; }
+/* While a consent card waits, the status line above it already says "Contacting", though
+   nothing has been sent. Hide it until the visitor answers. */
+#agent-app .ns-msgs:has(.ns-consent-actions) > .ns-turn-status { display: none; }
+/* Long links in a reply would run out of the bubble on a phone. "anywhere" would also
+   let the consent card's buttons shrink and split their labels. */
+#agent-app .ns-msg { overflow-wrap: break-word; }
+/* On a phone the consent card is too narrow for its three buttons in one row, and
+   "Always allow" breaks onto two lines. Keep each label whole and wrap the row. */
+#agent-app .ns-consent-actions { flex-wrap: wrap; }
+#agent-app .ns-consent-actions button { white-space: nowrap; }
+
+/* site.js and the runtime add their confirmation dialogs to <body>, outside #agent-app.
+   Site h2 rules reach the heading, and the two buttons touch. A right margin keeps
+   wrapped buttons lined up on the left. */
+body > dialog h2 { margin: 0 0 12px; font: 700 1.25em system-ui, sans-serif; }
+body > dialog button { margin-right: 8px; }
+/* site.js's dialog: the details in two columns, and a plain decline button, so the two
+   choices do not look the same. */
+.assistant-review { max-width: 640px; width: 85%; max-height: 85vh; overflow: auto; border: 1px solid #888; border-radius: 12px; padding: 24px; font: 16px system-ui, sans-serif; }
+.assistant-review dl { display: grid; grid-template-columns: fit-content(40%) 1fr; gap: 4px 16px; margin: 12px 0; }
+.assistant-review dt { font-weight: 600; }
+.assistant-review dd { margin: 0; overflow-wrap: anywhere; }
+.assistant-review details { margin: 12px 0; }
+.assistant-review pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant-review .assistant-decline { background: transparent; color: inherit; border: 1px solid currentColor; }
+
+@media (max-width: 760px) {
+  .assistant-panels { grid-template-columns: 1fr; }
+  /* On a phone, each detail goes under its label, so an email is not split. */
+  .assistant-review dl { grid-template-columns: 1fr; gap: 0; }
+  .assistant-review dd { margin-bottom: 8px; }
+}

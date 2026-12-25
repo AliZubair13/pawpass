@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Hudson Paws Lodge">
+  <rect width="64" height="64" rx="14" fill="#2f6b4f"/>
+  <path d="M12 30 L32 14 L52 30" fill="none" stroke="#fbf6ee" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <ellipse cx="32" cy="44" rx="9" ry="7.5" fill="#fbf6ee"/>
+  <ellipse cx="21" cy="35" rx="3.6" ry="4.6" fill="#fbf6ee" transform="rotate(-20 21 35)"/>
+  <ellipse cx="28" cy="30.5" rx="3.6" ry="4.6" fill="#fbf6ee" transform="rotate(-6 28 30.5)"/>
+  <ellipse cx="36" cy="30.5" rx="3.6" ry="4.6" fill="#fbf6ee" transform="rotate(6 36 30.5)"/>
+  <ellipse cx="43" cy="35" rx="3.6" ry="4.6" fill="#fbf6ee" transform="rotate(20 43 35)"/>
+</svg>

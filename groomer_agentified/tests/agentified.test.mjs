@@ -766,7 +766,8 @@ class AgentifiedSiteTest {
     assert.equal(AssistantMount.needsKey(engine({byokKey: "sk-visitor-0000"})), false);
     assert.equal(AssistantMount.needsKey(engine({publisherFundedLLM: true})), false);
     assert.equal(AssistantMount.needsKey(engine({mockLLM: true})), false);
-  }}
+  }
+}
 
 test("network is valid, has no demo mode and keeps its grounding and date rules", AgentifiedSiteTest.testNetworkIsValid);
 test("agentTools are local-only page actions, with no TODO left", AgentifiedSiteTest.testActionsMatchManifest);

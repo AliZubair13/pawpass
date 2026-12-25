@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "hudson_paws_lodge"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

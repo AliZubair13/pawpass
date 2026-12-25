@@ -1,0 +1,132 @@
+# Hudson Paws Lodge, agentified
+
+This is a copy of `../lodge/` with an assistant built in. The copy was made with the agentify-website skill from `../agentic-web` at commit 588a6b1. The assistant runs in the visitor's browser and uses the visitor's own LLM key. It answers from the lodge's real data, fills in and holds stays through the page's own functions, and, with the visitor's OK each time, asks two partner sites: Riverside Animal Clinic and Suds & Snips.
+
+Hudson Paws Lodge is a fictional demo business. Bookings are simulated and no payment is taken. The assistant sends the visitor's messages, and the page data it reads, to the LLM provider the visitor picks in **⚙ AI model settings**. Everything else stays in the page's memory until reload.
+
+## Run it
+
+Run these commands from the `pawpass` folder, with `agentic-web` checked out next to it:
+
+```sh
+node ../agentic-web/skills/agentify-website/scripts/serve_site.mjs lodge_agentified --port 8080 --open-as 127.0.0.1
+```
+
+Open http://127.0.0.1:8080/. Then open **⚙ AI model settings**, add your own key and select **Save and start**. On `127.0.0.1` the runtime also saves the key in a cookie that any local site can read, so use a key with a low spending limit. When you are done, select **Delete setup** under **Advanced settings (optional)**, then close the tab: an open tab keeps using the key until it is closed.
+
+The lodge is served on `127.0.0.1`, the clinic on `localhost` and the groomer on `[::1]`, so the three local sites never share that key cookie. The lodge calls the partners' live https sites, not the local ones.
+
+## Test it
+
+```sh
+node ../agentic-web/skills/agentify-website/scripts/build_network.mjs lodge_agentified/hudson_paws_lodge.hocon --manifest lodge_agentified/agent-manifest.json --check
+node --test "lodge_agentified/tests/*.test.mjs"
+```
+
+`node --test` run inside `lodge_agentified/` runs the same tests. They use the real runtime and the real page code, with DOM stand-ins and a scripted model. They never call an LLM provider or a partner site. The page's date is pinned to Fri, Dec 25, 2026.
+
+## Try it
+
+- Board my 72 lb golden Max, Feb 12 to 16, with a bath before pickup
+- What does a small dog cost over Presidents' Day weekend?
+- Is there a large room free from Jan 8 to 11?
+- What vaccines does my dog need, and what if one runs out during the stay?
+- Can you give my dog his shots? (The assistant declines, and offers to look for a booster at Riverside Animal Clinic.)
+
+## The network
+
+The network is `hudson_paws_lodge`, with the model `alibaba/qwen3.8-flash` (the default for hosted Otari).
+
+| Agent | Role | Tools |
+| --- | --- | --- |
+| `front_desk` | Front agent. It answers about rooms, prices, peak dates, the vaccine policy and availability, quotes, and fills in the draft. | `website_get_lodge_info`, `website_check_availability`, `website_quote_stay`, `website_update_draft`, `care_coordinator`, `booking_clerk` |
+| `care_coordinator` | Talks to the two partner sites, one step at a time. It cannot see the chat or change the draft: it reports back, and `front_desk` writes the results into the draft. | `website_get_lodge_info`, the clinic's and the groomer's networks |
+| `booking_clerk` | Holds the stay, which cannot be undone in this page. It cannot see the chat. | `website_get_lodge_info`, `website_hold_booking` |
+
+Shared rules in `commondefs.replacement_strings`:
+- `date_rules` is the clinic's date rule, reading today's date from `website_get_lodge_info`. Visitors never type dates as YYYY-MM-DD. "Feb 12 to 16", asked on Fri, Dec 25, 2026, becomes 2027-02-12 to 2027-02-16.
+- `workflow_rules`:
+  - No stay is held until every dog meets the vaccine policy or has a pending clinic booster. Clinic results go into the draft, and the page's own check decides.
+  - A groom is booked only after the stay is held, only on its check-out date, at the lodge. If that day is full, the assistant offers the groomer's next open date, which the visitor books on the groomer's site, or no groom. It never moves the stay to fit a groom.
+- `partner_rules` is the skill's template text, on `care_coordinator`.
+
+The assistant declines payments, cats and other animals, medical advice and shots, and cancelling or changing a held stay through chat.
+
+## Page actions (`site-actions.js`)
+
+| Action | Effect | Wraps |
+| --- | --- | --- |
+| `get_lodge_info` | read | `App.page.infoOnly`. Returns today with its weekday, the catalog with peak periods and the vaccine policy, the bookable dates, 30 nights of rooms left per size, the draft with its version, the stays held in this page, and the partners' links. |
+| `check_availability` | read | `App.page.availabilityOnly`, which calls `SiteStore.publicAvailability`. |
+| `quote_stay` | read | `App.page.quoteOnly`, which calls `SiteStore.publicQuote`. It prices dogs by weight, suite and add-ons, without names, and never touches the page's price panel. |
+| `update_draft` | write | `App.page.updateDraft`. One checked change to any of the dates, the owner's name and the dogs, with weight, suite, add-ons, vaccine expiry dates and pending clinic boosters. A refusal changes nothing. |
+| `hold_booking` | irreversible | `App.page.hold`, with `expectedVersion`. The dialog in `site.js` first calls `App.page.checkHold`, the same `SiteStore.checkHold` that the hold runs. It shows the name, dates, dogs, total, deposit and any pending booster. When the site refuses, no dialog opens. |
+
+`read` and `write` actions run without a dialog. Only `irreversible` actions ask the visitor first.
+
+A hold whose vaccines pass gets status `held`. One that relies on a clinic booster gets status `held_pending_booster`. The booster's appointment must be after today and at least 1 day before check-in, and the receipt lists it.
+
+## Linked site
+
+`care_coordinator` asks two partner networks, named in `allowed_peers` with `peer_policy` closed:
+
+| Partner | Network URL | Label on the consent card |
+| --- | --- | --- |
+| Riverside Animal Clinic | `https://pawpass-clinic-wlcs.pages.dev/riverside_clinic` | Riverside Animal Clinic |
+| Suds & Snips | `https://pawpass-groomer-fxgt.pages.dev/suds_and_snips` | Suds & Snips Grooming |
+
+- **The consent card.** Before anything is sent, a card shows the partner's label, its host and the first 140 characters of the request. The visitor allows or declines. **Always allow** skips the card for every partner on that host until the page is reloaded.
+- **What a request contains.** Only vaccine names, dates, weights, coat and services. For example: "Are rabies, DHPP and Bordetella valid through 2027-02-16?" The assistant is told never to put names, emails, phone numbers, pet IDs or booking codes in a request. The runtime does not filter it, so the visitor checks it on the card.
+- **Where it runs.** The partner's network runs in this browser, on the visitor's key, with only the actions the partner's bridge shares with this site. A call costs more than the card's token estimate. The runtime allows one call per partner per visitor message, so a vaccine check, a booster and a groom are three separate messages.
+- **The clinic** shares `open_slots` with every site, and `share_vaccine_status` and `book_booster` with this site only. Both writes open in the clinic's own window, where the owner types the pet ID and last name.
+  - The vaccine check returns each vaccine's status and expiry date, with a `RAC-CHK-` reference.
+  - The booster booking returns a `RAC-` reference, the date and time, and the vaccine.
+  - The assistant records the expiry dates and any booster in the draft.
+- **Suds & Snips** shares `quote` and `open_slots` with every site, and `book_groom` with this site only. The booking opens in the groomer's own window, where the owner types the dog's name, and returns a reference, date, time, location and price. The assistant books a bath at the lodge only on a held stay's check-out date.
+
+To try the partners on this machine instead, serve the clinic with `--port 8081 --open-as localhost` and the groomer with `--host ::1 --port 8083`, as their READMEs say. Then put `http://localhost:8081/riverside_clinic` and `http://[::1]:8083/suds_and_snips` in `care_coordinator`'s `tools`, `link_labels` and `allowed_peers`, and rebuild. Each site needs its own host name, so the key cookie never reaches another one.
+
+## Shared with other sites (`bridge/`)
+
+The network URL is **`https://pawpass-lodge-clns.pages.dev/hudson_paws_lodge`**, or locally `http://127.0.0.1:8080/hudson_paws_lodge`. Another agent site runs this network in its own visitor's browser, on that visitor's key, after the visitor agrees on a consent card. It never gets the lodge page's actions, only what `bridge/bridge-actions.js` shares:
+
+| Action | Effect | Callers | Comes back |
+| --- | --- | --- | --- |
+| `check_availability` | read | `"*"`: every site. It returns only public rooms left, as the owner confirmed. | The same as the page's action, from a fresh store |
+| `quote_stay` | read | `"*"`: every site. It returns only public prices. | The same as the page's action, from a fresh store |
+
+The lodge shares no write. A caller never sees this page's draft or held stays.
+
+## Files added to the plain site
+
+| Path | What it is |
+| --- | --- |
+| `hudson_paws_lodge.hocon` | The network's source |
+| `hudson_paws_lodge.network.json`, `agent-mcp.json`, `.well-known/`, `bridge/action-bridge.html`, `bridge/agent-manifest.json` | Written by the build. Do not edit them. |
+| `agent-manifest.json`, `links.json` | Public bundle files |
+| `site-actions.js`, `site.js` | The page's actions, and the mount with its confirmation dialog |
+| `bridge/bridge-actions.js` | What other sites get: the two shared reads |
+| `runtime/` | The skill's browser runtime, copied unchanged |
+| `tests/` | `agentified.test.mjs`, `bridge_actions.test.mjs`, their harness and stand-ins, and the plain site's store tests |
+
+Changes from the plain lodge:
+- `js/site-store.js` gains `PARTNERS`, `publicAvailability`, `publicQuote` and `dateOf`, and the catalog lists the partners.
+- `js/page.js` gains the read-only `infoOnly`, `availabilityOnly` and `quoteOnly`, `updateDraft` (one checked change), and the partner list.
+- `index.html` gains the assistant section with its nav link, and "Our partners" under the vaccine policy.
+- `styles.css` gains the assistant styles in the lodge's colors.
+- `_headers` gains the hosting headers.
+
+## Hosting
+
+The site deploys to Cloudflare Pages as is. `_headers` sends `Access-Control-Allow-Origin: *` on `agent-manifest.json`, `hudson_paws_lodge.network.json`, `links.json`, `agent-mcp.json`, `.well-known/nsdeploy.json` and `.well-known/nsdeploy-agent.json`. It also sends a locked-down Content-Security-Policy on `runtime/sandbox-worker.js`. It sends no page Content-Security-Policy, so the partners' origins need no `connect-src` or `frame-src` entry. If you add one, allow `https://pawpass-clinic-wlcs.pages.dev` and `https://pawpass-groomer-fxgt.pages.dev` in both. It sends no frame-blocking header, because other sites load `bridge/action-bridge.html` in a hidden frame.
+
+## Limits
+
+- The site is static only, with the skill's patched copy of nsdeploy's runtime.
+- `read` and `write` actions run without showing the visitor first. So a model that follows text in a partner's answer could change the draft without asking. The hold still needs the dialog.
+- Partners get only what their bridges share. Each partner call runs on the visitor's key after the visitor agrees, at most 4 per message and 1 per partner, and costs more than the card's token estimate.
+- A partner that accepts the connection but never answers leaves the chat waiting, with no way to stop it except reloading the page.
+- The consent card shows only the first 140 characters of a request, and the partner gets all of it.
+- The partners' Cloudflare hosting redirects `bridge/action-bridge.html` to `bridge/action-bridge`. The runtime follows it, and `check_partner.mjs` warns about it.
+- The LLM provider must allow CORS.
+- The network file, instructions included, is public.

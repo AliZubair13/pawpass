@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Hudson Paws Lodge: dog boarding with roomy suites, long walks and playgroups. Check availability and hold a stay.">
+    <title>Hudson Paws Lodge · Dog boarding</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="js/page.js"></script>
+    <script type="module" src="site.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#book">Skip to booking</a>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="#top" aria-label="Hudson Paws Lodge, home">
+          <img src="favicon.svg" alt="" width="32" height="32">
+          <span>Hudson Paws <strong>Lodge</strong></span>
+        </a>
+        <nav aria-label="Main navigation">
+          <a href="#rooms">Rooms</a>
+          <a href="#availability">Availability</a>
+          <a href="#vaccines">Vaccines</a>
+          <a href="#book">Book</a>
+          <a href="#assistant">Assistant</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero" aria-labelledby="hero-heading">
+        <div class="wrap">
+          <p class="eyebrow">Dog boarding on the river</p>
+          <h1 id="hero-heading">Hudson Paws Lodge</h1>
+          <p class="tagline">A warm bed, long walks and a goodnight treat, every night your dog stays with us.</p>
+          <p id="demo-banner" class="demo-banner" role="note">Demo business. Bookings are simulated and no payment is taken.</p>
+        </div>
+      </section>
+
+      <section id="rooms" class="section" aria-labelledby="rooms-heading">
+        <div class="wrap">
+          <h2 id="rooms-heading">Rooms and prices</h2>
+          <p>Every dog gets its own room, sized by weight. Prices are per dog, per night.</p>
+          <div class="table-scroll" role="region" aria-labelledby="rates-caption" tabindex="0">
+            <table class="rates">
+              <caption id="rates-caption">Nightly rates by size</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Size</th>
+                  <th scope="col">Nightly</th>
+                  <th scope="col">Peak night</th>
+                  <th scope="col">With suite</th>
+                </tr>
+              </thead>
+              <tbody id="rates-body"></tbody>
+            </table>
+          </div>
+          <ul id="rate-notes" class="notes"></ul>
+          <noscript><p>Please turn on JavaScript to see our prices and book a stay.</p></noscript>
+        </div>
+      </section>
+
+      <section id="availability" class="section section-alt" aria-labelledby="availability-heading">
+        <div class="wrap">
+          <h2 id="availability-heading">Availability</h2>
+          <p id="calendar-intro">Rooms left each night for the next 30 nights, starting tomorrow.</p>
+          <ul class="legend" aria-label="Legend">
+            <li><span class="swatch swatch-open" aria-hidden="true"></span>Rooms free</li>
+            <li><span class="swatch swatch-low" aria-hidden="true"></span>1 left</li>
+            <li><span class="swatch swatch-full" aria-hidden="true"></span>Full</li>
+            <li><span class="peak-tag">Peak</span><span>Peak night (+<span id="legend-peak-percent"></span>%)</span></li>
+          </ul>
+          <div class="calendar-scroll" role="region" aria-labelledby="availability-heading" tabindex="0">
+            <ol id="calendar" class="calendar"></ol>
+          </div>
+        </div>
+      </section>
+
+      <section id="vaccines" class="section" aria-labelledby="vaccines-heading">
+        <div class="wrap">
+          <h2 id="vaccines-heading">Vaccine policy</h2>
+          <p id="vaccine-policy" class="policy"></p>
+          <h3 id="partners-heading">Our partners</h3>
+          <ul id="partner-list" class="partner-list" aria-labelledby="partners-heading"></ul>
+        </div>
+      </section>
+
+      <section id="book" class="section section-alt" aria-labelledby="book-heading">
+        <div class="wrap">
+          <h2 id="book-heading">Book a stay</h2>
+          <div class="booking-layout">
+            <form id="booking-form" class="booking-form" novalidate>
+              <fieldset class="group">
+                <legend>Your stay</legend>
+                <div class="row">
+                  <div class="field">
+                    <label for="check-in">Check-in</label>
+                    <input id="check-in" name="checkIn" type="date" aria-describedby="check-in-error" required>
+                    <p id="check-in-error" class="field-error" aria-live="polite"></p>
+                  </div>
+                  <div class="field">
+                    <label for="check-out">Check-out</label>
+                    <input id="check-out" name="checkOut" type="date" aria-describedby="check-out-error" required>
+                    <p id="check-out-error" class="field-error" aria-live="polite"></p>
+                  </div>
+                </div>
+                <p id="stay-hint" class="hint"></p>
+                <div class="field">
+                  <label for="owner-name">Your name</label>
+                  <input id="owner-name" name="ownerName" autocomplete="name" maxlength="60" aria-describedby="owner-name-error" required>
+                  <p id="owner-name-error" class="field-error" aria-live="polite"></p>
+                </div>
+              </fieldset>
+
+              <div id="dogs" class="dogs"></div>
+              <p id="dogs-error" class="field-error" aria-live="polite"></p>
+              <button id="add-dog" type="button" class="button-secondary">Add another dog</button>
+
+              <div class="form-actions">
+                <button id="review-button" type="submit" class="button-primary">Review</button>
+                <p id="form-status" class="status" role="status"></p>
+              </div>
+            </form>
+
+            <aside id="quote-panel" class="quote-panel" aria-labelledby="quote-heading">
+              <h3 id="quote-heading">Your quote</h3>
+              <p id="quote-hint" class="hint" aria-live="polite"></p>
+              <div id="quote-body"></div>
+            </aside>
+          </div>
+
+          <section id="review" class="review" aria-labelledby="review-heading" tabindex="-1" hidden>
+            <h3 id="review-heading">Review your booking</h3>
+            <div id="review-body"></div>
+            <p id="review-error" class="field-error" role="alert"></p>
+            <button id="hold-button" type="button" class="button-primary">Hold my booking</button>
+            <p class="hint" id="hold-note"></p>
+          </section>
+
+          <section id="receipt" class="receipt" aria-labelledby="receipt-heading" tabindex="-1" hidden>
+            <p class="eyebrow">Booking reference <span id="receipt-reference"></span></p>
+            <h3 id="receipt-heading">Stay held</h3>
+            <dl id="receipt-details" class="details"></dl>
+            <p class="hint" id="receipt-note"></p>
+          </section>
+        </div>
+      </section>
+
+      <section id="assistant" class="assistant section" aria-labelledby="assistant-heading">
+        <div class="wrap">
+          <h2 id="assistant-heading">Ask Hudson Paws Lodge</h2>
+          <p>The assistant answers about rooms, prices, peak dates and the vaccine policy, checks availability, quotes a stay, fills in your booking and holds it after you confirm. With your OK each time, it can ask Riverside Animal Clinic to check your dog's vaccines or book a booster, and Suds &amp; Snips to book a bath at the lodge on your check-out morning.</p>
+          <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens, and you agree before the assistant contacts a partner site.</p>
+          <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+          <div id="agent-app">
+            <div data-ns-slot="header"></div>
+            <div class="assistant-panels">
+              <div data-ns-slot="chat"></div>
+              <div data-ns-slot="agents"></div>
+            </div>
+            <div data-ns-slot="settings"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <p><strong>Hudson Paws Lodge</strong> · 14 Towpath Lane, Riverbend · Drop-off 8 to 11 AM, pick-up 3 to 6 PM</p>
+        <p>A fictional business. Bookings are simulated and no payment is taken.</p>
+      </div>
+    </footer>
+  </body>
+</html>

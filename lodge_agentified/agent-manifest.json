@@ -1,0 +1,83 @@
+{
+  "brand": "Hudson Paws Lodge Assistant",
+  "networks": [
+    {
+      "name": "hudson_paws_lodge",
+      "front_man": "front_desk",
+      "hocon": "./hudson_paws_lodge.network.json",
+      "description": "Ask Hudson Paws Lodge about rooms, prices, peak dates, the vaccine policy and availability, fill in and hold a boarding stay, check vaccines and book a booster at Riverside Animal Clinic, and book a bath at the lodge on check-out morning with Suds & Snips.",
+      "tags": [
+        "agentified-website"
+      ],
+      "sample_queries": [
+        "Board my 72 lb golden Max, Feb 12 to 16, with a bath before pickup",
+        "What does a small dog cost over Presidents' Day weekend?",
+        "Is there a large room free from Jan 8 to 11?",
+        "What vaccines does my dog need, and what if one runs out during the stay?",
+        "Can you give my dog his shots?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://pawpass-clinic-wlcs.pages.dev",
+    "https://pawpass-groomer-fxgt.pages.dev"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls the partner sites in allowed_peers, Riverside Animal Clinic and Suds & Snips, only after the visitor agrees on a card."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "hudson_paws_lodge",
+    "front_man": "front_desk",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#22513b"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "hudson_paws_lodge",
+        "front_man": "front_desk",
+        "aliases": [
+          "hudson_paws_lodge",
+          "front_desk"
+        ],
+        "url": "hudson_paws_lodge"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_lodge_info",
+      "check_availability",
+      "quote_stay",
+      "update_draft",
+      "hold_booking"
+    ]
+  }
+}

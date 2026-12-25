@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "hudson_paws_lodge",
+      "front_man": "front_desk",
+      "aliases": [
+        "hudson_paws_lodge",
+        "front_desk"
+      ],
+      "url": "hudson_paws_lodge"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}
