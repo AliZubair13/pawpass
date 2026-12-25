@@ -962,8 +962,8 @@ export class SiteStore {
         problems.push({
           vaccine: id,
           field: `pendingBoosters.${id}.appointmentDate`,
-          reason: `The ${nameOf(id)} booster on ${SiteStore.dateLabel(date)} must be after today and ` +
-            `at least ${SiteStore.BOOSTER_LEAD_DAYS} day before check-in on ${SiteStore.dateLabel(checkIn)}.`,
+          reason: `The ${nameOf(id)} booster must be after today and ` +
+            `at least ${SiteStore.BOOSTER_LEAD_DAYS} day before check-in (${SiteStore.dateLabel(checkIn)}).`,
         });
       }
     }
@@ -978,12 +978,14 @@ export class SiteStore {
     if (result.ok) {
       return result;
     }
+    // A vaccine whose booster has a wrong date gets only the booster's sentence.
+    const explained = (id) => isCovered(id) || problems.some((problem) => problem.vaccine === id);
     const parts = [];
-    const uncoveredMissing = missing.filter((id) => !isCovered(id));
+    const uncoveredMissing = missing.filter((id) => !explained(id));
     if (uncoveredMissing.length > 0) {
       parts.push(`No record for ${uncoveredMissing.map(nameOf).join(", ")}.`);
     }
-    for (const entry of expiresBefore.filter((item) => !isCovered(item.vaccine))) {
+    for (const entry of expiresBefore.filter((item) => !explained(item.vaccine))) {
       parts.push(`${entry.name} expires ${entry.expiresLabel}, before check-out on ${result.checkOut.label}.`);
     }
     for (const problem of problems) {
@@ -991,7 +993,7 @@ export class SiteStore {
     }
     const first = problems.length > 0
       ? problems[0].field
-      : `vaccines.${uncoveredMissing.length > 0 ? uncoveredMissing[0] : expiresBefore.find((item) => !isCovered(item.vaccine)).vaccine}`;
+      : `vaccines.${uncoveredMissing.length > 0 ? uncoveredMissing[0] : expiresBefore.find((item) => !explained(item.vaccine)).vaccine}`;
     return { ...result, reason: parts.join(" "), field: first };
   }
 

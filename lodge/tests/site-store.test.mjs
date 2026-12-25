@@ -349,7 +349,7 @@ test("a booster on the check-in day does not cover the vaccine", () => {
   draftWithBooster(store, { vaccine: "dhpp", reference: "RAC-7QK2MD", appointmentDate: "2027-01-10" });
   const result = store.checkHold({ expectedVersion: 1, today: TODAY });
   assertRefusal(result, "dogs[1].pendingBoosters.dhpp.appointmentDate");
-  assert.match(result.reason, /^Bear: DHPP expires Tue, Jan 12, 2027.*at least 1 day before check-in on Sun, Jan 10, 2027\.$/);
+  assert.equal(result.reason, "Bear: The DHPP booster must be after today and at least 1 day before check-in (Sun, Jan 10, 2027).");
   assertRefusal(store.holdBooking({ expectedVersion: 1, today: TODAY, time: "09:15" }), "dogs[1].pendingBoosters.dhpp.appointmentDate");
   assert.deepEqual(store.heldBookings(), []);
 });
@@ -358,6 +358,18 @@ test("a booster today or earlier does not cover the vaccine", () => {
   const store = new SiteStore();
   draftWithBooster(store, { vaccine: "dhpp", reference: "RAC-7QK2MD", appointmentDate: TODAY });
   assertRefusal(store.checkHold({ expectedVersion: 1, today: TODAY }), "dogs[1].pendingBoosters.dhpp.appointmentDate");
+});
+
+test("a wrong booster date names only the booster; other lapsed vaccines keep their own sentence", () => {
+  const result = SiteStore.checkVaccinePolicy({
+    checkIn: "2027-01-10", checkOut: "2027-01-13", today: TODAY,
+    vaccines: { rabies: "2027-01-11", dhpp: "2027-01-12", bordetella: "2027-06-01" },
+    pendingBoosters: [{ vaccine: "dhpp", reference: "RAC-7QK2MD", appointmentDate: "2027-01-10" }],
+  });
+  assertRefusal(result, "pendingBoosters.dhpp.appointmentDate");
+  assert.equal(result.reason,
+    "Rabies expires Mon, Jan 11, 2027, before check-out on Wed, Jan 13, 2027. " +
+    "The DHPP booster must be after today and at least 1 day before check-in (Sun, Jan 10, 2027).");
 });
 
 test("a booster without a clinic reference is refused", () => {
