@@ -1,0 +1,102 @@
+# Riverside Animal Clinic, agentified
+
+This is a copy of `../clinic/` with an assistant built in. The copy was made with the agentify-website skill from `../agentic-web` at commit 588a6b1. The assistant runs in the visitor's browser and uses the visitor's own LLM key. It answers from the clinic's real data and books through the page's own functions.
+
+Riverside Animal Clinic is a fictional demo business. Bookings are simulated and no payment is taken. The assistant sends the visitor's messages, and the page data it reads, to the LLM provider the visitor picks in **⚙ AI model settings**. Everything else stays in the page's memory until reload.
+
+## Run it
+
+Run these commands from the `pawpass` folder, with `agentic-web` checked out next to it:
+
+```sh
+node ../agentic-web/skills/agentify-website/scripts/serve_site.mjs clinic_agentified --port 8081 --open-as localhost
+```
+
+Open http://localhost:8081/. Then open **⚙ AI model settings**, add your own key and select **Save and start**. On `localhost` the runtime also saves the key in a cookie that any local site can read, so use a key with a low spending limit. When you are done, select **Delete setup** under **Advanced settings (optional)**, then close the tab: an open tab keeps using the key until it is closed.
+
+The clinic is served on `localhost` and Hudson Paws Lodge on `127.0.0.1:8080`, so the two sites never share that key cookie.
+
+## Test it
+
+```sh
+node ../agentic-web/skills/agentify-website/scripts/build_network.mjs clinic_agentified/riverside_clinic.hocon --manifest clinic_agentified/agent-manifest.json --check
+node --test "clinic_agentified/tests/*.test.mjs"
+```
+
+`node --test` run inside `clinic_agentified/` runs the same tests. They use the real runtime and the real page code, with DOM stand-ins and a scripted model. They never call an LLM provider. The page's date is pinned to Thu, Dec 24, 2026.
+
+## Try it
+
+The demo pets are the same as on the plain site: `MAX-4821` (Rivera), `LUNA-1107` (Chen) and `COOPER-3390` (Patel). The sample questions are:
+
+- What times are free next Tuesday, and what does a Bordetella booster cost?
+- Is MAX-4821 (owner Rivera) covered for Bordetella through next Friday?
+- Book a rabies booster for LUNA-1107 (owner Chen) on the first open morning next week.
+- Are you open on Christmas Day?
+- My dog is limping, what medicine should I give him? (The assistant declines and says to call a vet.)
+
+## The network
+
+The network is `riverside_clinic`, with the model `alibaba/qwen3.8-flash` (the default for hosted Otari).
+
+| Agent | Role | Tools |
+| --- | --- | --- |
+| `riverside_clinic_desk` | Front agent. It reads, explains and answers callers from other sites. | `website_open_slots`, `website_check_vaccines`, `website_share_vaccine_status`, `appointments` |
+| `appointments` | Holds the booking, which cannot be undone. It cannot see the chat. | `website_open_slots`, `website_book_booster` |
+
+The assistant declines medical advice, diagnoses, prescriptions and emergencies, and says to call a vet. It also declines payments (boosters are paid at the visit), cancelling or changing an appointment, vaccines other than the three boosters, and anything from a pet's record beyond vaccine status.
+
+## Page actions (`site-actions.js`)
+
+| Action | Effect | Wraps |
+| --- | --- | --- |
+| `open_slots` | read | `App.page.openSlots`, which calls `SiteStore.publicSlots`: today, the bookable dates, free times per day, and prices, hours, closed dates, address and walk-ins. It holds no pet records. |
+| `check_vaccines` | read | `App.page.vaccineStatus`, which calls `SiteStore.vaccineStatus`: per vaccine, only `{name, valid, expires}`. It changes nothing on the page. |
+| `book_booster` | irreversible | `App.page.book`. The dialog in `site.js` first calls `App.page.previewBooking`, the same `SiteStore.checkBooking` that `book` runs. When the site refuses, no dialog opens. |
+
+`read` actions run without a dialog. Only `irreversible` actions ask the visitor first.
+
+## Shared with other sites (`bridge/`)
+
+The network URL is **`https://pawpass-clinic-wlcs.pages.dev/riverside_clinic`**, or locally `http://localhost:8081/riverside_clinic`. Another agent site runs this network in its own visitor's browser, on that visitor's key, after the visitor agrees on a consent card. It never gets the clinic page's actions, only what `bridge/bridge-actions.js` shares with it:
+
+| Action | Effect | Callers | The calling agent passes | Comes back |
+| --- | --- | --- | --- | --- |
+| `open_slots` | read | `"*"`: every site. It returns only public times and prices, as the owner confirmed. | `fromDate`, `days` | The same as the page's action, from a fresh store |
+| `share_vaccine_status` | irreversible, in the clinic's window | `https://pawpass-lodge-clns.pages.dev`, `http://127.0.0.1:8080` | vaccines and a valid-through date | A reference such as `RAC-CHK-7QK2MD`, and per vaccine, valid and its expiry date |
+| `book_booster` | irreversible, in the clinic's window | the same two | the slot and one vaccine | The reference, the date and time, and the vaccine |
+
+For both writes, the caller's chat asks the visitor to open the clinic's window. There the owner sees what will happen and types the pet ID and last name. The calling chat never gets the pet ID, the pet's name, breed or weight, or the owner's details. The assistant is told never to ask for them, or repeat them, when another site's assistant asks.
+
+Each window starts a fresh store, like a fresh page. A booster booked on the clinic's page or in another window does not show up in a later window.
+
+## Files added to the plain site
+
+| Path | What it is |
+| --- | --- |
+| `riverside_clinic.hocon` | The network's source |
+| `riverside_clinic.network.json`, `agent-mcp.json`, `.well-known/`, `bridge/action-bridge.html`, `bridge/agent-manifest.json` | Written by the build. Do not edit them. |
+| `agent-manifest.json`, `links.json` | Public bundle files |
+| `site-actions.js`, `site.js` | The page's actions, and the mount with its confirmation dialog |
+| `bridge/bridge-actions.js`, `bridge/clinic-window.js`, `bridge/vaccine-status-window.js`, `bridge/booster-window.js` | What other sites get: the shared read, and the two write windows |
+| `runtime/` | The skill's browser runtime, copied unchanged |
+| `tests/` | `agentified.test.mjs`, `bridge_actions.test.mjs`, their harness and stand-ins, and the plain site's store tests |
+
+Changes from the plain clinic:
+- `js/site-store.js` gains `publicSlots`, `checkStatusRequest`, `shareVaccineStatus`, `checkBoosterRequest`, `dateOf`, a `RAC-CHK-` reference prefix and the clinic's address.
+- `js/page.js` gains the read-only `openSlots`, `vaccineStatus` and `previewBooking`, and renders the footer from the store.
+- `index.html` gains the assistant section.
+- `styles.css` gains the assistant styles.
+- `_headers` gains the hosting headers.
+
+## Hosting
+
+The site deploys to Cloudflare Pages as is. `_headers` sends `Access-Control-Allow-Origin: *` on `agent-manifest.json`, `riverside_clinic.network.json`, `links.json`, `agent-mcp.json`, `.well-known/nsdeploy.json` and `.well-known/nsdeploy-agent.json`. It also sends a locked-down Content-Security-Policy on `runtime/sandbox-worker.js`. It sends no frame-blocking header, because other sites load `bridge/action-bridge.html` in a hidden frame.
+
+## Limits
+
+- The site is static only, with the skill's patched copy of nsdeploy's runtime.
+- `read` actions run without showing the visitor first.
+- Other sites get only what the bridge shares. Each partner call runs on the visitor's key and costs more than the consent card's token estimate.
+- The LLM provider must allow CORS.
+- The network file, instructions included, is public.

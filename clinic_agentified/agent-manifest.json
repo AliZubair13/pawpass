@@ -1,0 +1,79 @@
+{
+  "brand": "Riverside Animal Clinic Assistant",
+  "networks": [
+    {
+      "name": "riverside_clinic",
+      "front_man": "riverside_clinic_desk",
+      "hocon": "./riverside_clinic.network.json",
+      "description": "Ask Riverside Animal Clinic about booster times and prices, check whether your pet's vaccines are valid through a date, and book a booster.",
+      "tags": [
+        "agentified-website"
+      ],
+      "sample_queries": [
+        "What times are free next Tuesday, and what does a Bordetella booster cost?",
+        "Is MAX-4821 (owner Rivera) covered for Bordetella through next Friday?",
+        "Book a rabies booster for LUNA-1107 (owner Chen) on the first open morning next week.",
+        "Are you open on Christmas Day?",
+        "My dog is limping, what medicine should I give him?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "riverside_clinic",
+    "front_man": "riverside_clinic_desk",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#1d4a66"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "riverside_clinic",
+        "front_man": "riverside_clinic_desk",
+        "aliases": [
+          "riverside_clinic",
+          "riverside_clinic_desk"
+        ],
+        "url": "riverside_clinic"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "open_slots",
+      "check_vaccines",
+      "share_vaccine_status",
+      "book_booster"
+    ]
+  }
+}
