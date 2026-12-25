@@ -11,8 +11,8 @@ Before designing code structure, read:
 - ../agentic-web/examples/marrow_point_pizza/ (a plain site)
 - ../agentic-web/examples/marrow_point_pizza_agentified/script.js (the App.page pattern)
 
-## Current scope: plain sites only
-No assistant, no runtime/ folder, no agent-manifest.json and no network files yet. Those come in the next step.
+## Current scope
+Step 3: agentify each site with ../agentic-web/skills/agentify-website/SKILL.md (pinned commit 588a6b1). Follow that skill exactly, including its checkpoint. Output folders: lodge_agentified/, clinic_agentified/, groomer_agentified/. Never edit lodge/, clinic/ or groomer/ (the plain versions), except where a prompt explicitly asks. Never edit runtime/ or generated files by hand. Live origins: lodge https://pawpass-lodge-clns.pages.dev, clinic https://pawpass-clinic-wlcs.pages.dev, groomer https://pawpass-groomer-fxgt.pages.dev. Network names: hudson_paws_lodge, riverside_clinic, suds_and_snips.
 
 ## Layout of each site folder
 - index.html, styles.css, favicon.svg (simple inline-drawn SVG)
