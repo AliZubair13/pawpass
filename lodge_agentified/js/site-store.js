@@ -146,7 +146,9 @@ export class SiteStore {
   /**
    * Existing bookings with fixed dates, one room each, so availability looks real.
    * Large is full on the nights of 2026-12-31 and 2027-01-01; medium has 5 of 6 rooms
-   * taken on the nights of 2026-12-24 to 2026-12-27.
+   * taken on the nights of 2026-12-24 to 2026-12-27. Over Presidents' Day weekend, large
+   * is full on the nights of 2027-02-13 and 2027-02-14, and medium has 5 of 6 rooms taken
+   * on the nights of 2027-02-12 to 2027-02-15.
    */
   static SEEDED_BOOKINGS = [
     { reference: "HPL-7QK2MD", size: "large", checkIn: "2026-12-30", checkOut: "2027-01-02" },
@@ -163,6 +165,13 @@ export class SiteStore {
     { reference: "HPL-H2XE6V", size: "small", checkIn: "2027-01-15", checkOut: "2027-01-18" },
     { reference: "HPL-P9GK3T", size: "medium", checkIn: "2027-02-12", checkOut: "2027-02-16" },
     { reference: "HPL-N4WC7Y", size: "large", checkIn: "2027-02-13", checkOut: "2027-02-15" },
+    { reference: "HPL-F3KD8Q", size: "large", checkIn: "2027-02-12", checkOut: "2027-02-15" },
+    { reference: "HPL-V7MR2X", size: "large", checkIn: "2027-02-13", checkOut: "2027-02-16" },
+    { reference: "HPL-Z5HW9B", size: "large", checkIn: "2027-02-11", checkOut: "2027-02-15" },
+    { reference: "HPL-C8TN4G", size: "medium", checkIn: "2027-02-12", checkOut: "2027-02-16" },
+    { reference: "HPL-Q2YJ6E", size: "medium", checkIn: "2027-02-11", checkOut: "2027-02-16" },
+    { reference: "HPL-U9PB3K", size: "medium", checkIn: "2027-02-12", checkOut: "2027-02-17" },
+    { reference: "HPL-G4XS7R", size: "medium", checkIn: "2027-02-10", checkOut: "2027-02-16" },
   ];
 
   static WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

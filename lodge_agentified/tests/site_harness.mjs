@@ -305,8 +305,9 @@ export class SiteHarness {
   }
 
   /**
-   * Fill in a complete draft through the page's own updateDraft: Max, 72 lb, Feb 12 to
-   * 16, 2027, with the vaccines given.
+   * Fill in a complete draft through the page's own updateDraft: Max, 40 lb (medium),
+   * Feb 12 to 16, 2027, with the vaccines given. Large is full that weekend, and medium
+   * has one room left each night.
    *
    * :param vaccines: Max's vaccines, valid ones when left out.
    * :return: The updateDraft result.
@@ -316,7 +317,7 @@ export class SiteHarness {
       checkIn: "2027-02-12",
       checkOut: "2027-02-16",
       ownerName: "Test Owner",
-      dogs: [SiteHarness.dog("Max", 72, {vaccines: {...vaccines}})],
+      dogs: [SiteHarness.dog("Max", 40, {vaccines: {...vaccines}})],
     });
     assert.equal(result.ok, true, result.reason);
     return result;

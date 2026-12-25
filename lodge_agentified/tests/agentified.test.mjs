@@ -423,6 +423,59 @@ class AgentifiedSiteTest {
   }
 
   /**
+   * "Board my 72 lb golden Max" with no vaccine dates: the front agent is told never to
+   * ask for vaccine dates or put them in a form, and to offer the clinic instead. It
+   * writes the draft without vaccines, offers the clinic, and once the visitor agrees,
+   * hands the check to care_coordinator, which gets only the vaccines and the check-out
+   * date. The model is scripted, so this checks what each agent is told and that the
+   * calls it should make work: no form with date fields, and no name sent on.
+   */
+  static async testUnknownVaccinesGoToTheClinic() {
+    const loaded = await SiteHarness.load();
+    const registry = await SiteHarness.registry();
+    const offer = "I can check Max's vaccines with Riverside Animal Clinic. A window from the clinic will ask you for his pet ID.";
+    const request = "Are rabies, DHPP and Bordetella valid through 2027-02-16?";
+    const model = new ScriptedModel([
+      // Turn 1, front_desk: read today, write the stay without vaccines, offer the clinic.
+      {tool: "website_get_lodge_info", arguments: {}},
+      {tool: "website_update_draft", arguments: {checkIn: "2027-02-12", checkOut: "2027-02-16", dogs: [{name: "Max", weightLb: 72}]}},
+      {text: `I've started a stay for Max from Fri, Feb 12, 2027 to Tue, Feb 16, 2027. ${offer}`},
+      // Turn 2, front_desk: the visitor agrees, so it hands the check to care_coordinator.
+      {tool: "care_coordinator", arguments: {request}},
+      // care_coordinator's own model call. Its partner call is not scripted here.
+      {text: "Not asked: this test does not call the clinic."},
+      {text: "I couldn't reach the clinic this time."},
+    ]);
+    const ctx = SiteHarness.context(loaded, registry, model, SiteHarness.approve);
+    const first = await runAgent(ctx, "front_desk", "Board my 72 lb golden Max, Feb 12 to 16", null, []);
+    const system = model.calls[0].messages[0].content;
+    assert.ok(system.includes("Vaccine dates unknown: never ask for them or put them in a form. Offer the clinic"));
+    assert.ok(system.includes(offer));
+    assert.ok(system.includes("Ask expiry dates only if they decline the clinic or its check fails."));
+    assert.ok(system.includes("Ask the name to hold under just before the hold"));
+    assert.ok(system.includes("only when booking a bath on a held stay"));
+    // The draft takes a dog with no vaccine dates, so nothing needs asking first.
+    const [, update] = model.toolResults(2);
+    assert.equal(update.result.ok, true, update.result.reason);
+    assert.deepEqual(update.result.draft.dogs.map((dog) => dog.name), ["Max"]);
+    assert.ok(first.text.includes(offer));
+    await runAgent(ctx, "front_desk", "Yes, please check with the clinic.", null, []);
+    // The second turn's first call went to care_coordinator, not to a form.
+    assert.equal(model.calls.length, 6);
+    const coordinatorCall = model.calls[4];
+    assert.ok(coordinatorCall.messages[0].content.startsWith("You ask the lodge's partner sites"));
+    const sent = JSON.stringify(coordinatorCall.messages.slice(1));
+    assert.ok(sent.includes(request));
+    for (const secret of ["Max", "Test Owner", "HPL-"]) {
+      assert.ok(!sent.includes(secret), `care_coordinator was sent "${secret}".`);
+    }
+    // care_coordinator can reach the clinic, and front_desk cannot call a partner itself.
+    assert.ok(coordinatorCall.tools.some((tool) => tool.function.name === "riverside_clinic"));
+    assert.ok(!model.calls[3].tools.some((tool) => ["riverside_clinic", "suds_and_snips"].includes(tool.function.name)));
+    assert.ok(model.calls[3].tools.some((tool) => tool.function.name === "care_coordinator"));
+  }
+
+  /**
    * With Max's Bordetella lapsing before check-out and no pending booster, booking_clerk
    * reads the draft and calls the hold, and the page refuses with its reason: nothing is
    * held and nothing changes.
@@ -462,7 +515,7 @@ class AgentifiedSiteTest {
       {tool: "website_get_lodge_info", arguments: {}},
       {tool: "website_update_draft", arguments: {dogs: [{
         name: "Max",
-        weightLb: 72,
+        weightLb: 40,
         vaccines: lapsing,
         pendingBoosters: [{vaccine: "bordetella", reference: "RAC-7QK2MD", appointmentDate: "2027-02-10"}],
       }]}},
@@ -493,8 +546,8 @@ class AgentifiedSiteTest {
       reference: "RAC-7QK2MD",
       appointmentDate: {date: "2027-02-10", label: "Wed, Feb 10, 2027"},
     }]);
-    // Large, Presidents' Day weekend: 4 x $78 = $312; deposit $78.
-    assert.deepEqual([receipt.total, receipt.depositDue], ["$312.00", "$78.00"]);
+    // Medium, Presidents' Day weekend: 4 x ($55 + 20%) = 4 x $66 = $264; deposit $66.
+    assert.deepEqual([receipt.total, receipt.depositDue], ["$264.00", "$66.00"]);
     assert.equal(App.page.store.heldBookings().length, held + 1);
     assert.equal(document.getElementById("receipt").hidden, false);
     assert.equal(document.getElementById("receipt-note").textContent, "Status: held, pending the clinic booster. Demo business. Bookings are simulated and no payment is taken.");
@@ -570,7 +623,7 @@ class AgentifiedSiteTest {
       checkIn: "2027-02-12",
       checkOut: "2027-02-16",
       ownerName: "Test Owner",
-      dogs: [SiteHarness.dog("Max", 72, {
+      dogs: [SiteHarness.dog("Max", 40, {
         vaccines: {...SiteHarness.GOOD_VACCINES, bordetella: "2027-02-14"},
         pendingBoosters: [{vaccine: "bordetella", reference: "rac-7qk2md", appointmentDate: "2027-02-10"}],
       })],
@@ -583,11 +636,11 @@ class AgentifiedSiteTest {
     assert.deepEqual(content.details, {
       "Name": "Test Owner",
       "Dates": "Fri, Feb 12, 2027 to Tue, Feb 16, 2027 (4 nights)",
-      // Large, all four nights peak: 4 x (65 + 20%) = 4 x 78.
-      "Dogs": "Max, large room: $312.00",
-      "Total": "$312.00",
-      // 25% of 312.
-      "Deposit due now": "$78.00",
+      // Medium, all four nights peak: 4 x (55 + 20%) = 4 x 66.
+      "Dogs": "Max, medium room: $264.00",
+      "Total": "$264.00",
+      // 25% of 264.
+      "Deposit due now": "$66.00",
       "Pending boosters": "Max: Bordetella on Wed, Feb 10, 2027 (RAC-7QK2MD)",
       "Hold": "Rooms kept for 24 hours; it cannot be cancelled through the chat.",
     });
@@ -619,7 +672,7 @@ class AgentifiedSiteTest {
   static refusedHolds() {
     const lapsing = {...SiteHarness.GOOD_VACCINES, bordetella: "2027-02-14"};
     const withBooster = (appointmentDate) => () => {
-      App.page.updateDraft({dogs: [SiteHarness.dog("Max", 72, {
+      App.page.updateDraft({dogs: [SiteHarness.dog("Max", 40, {
         vaccines: lapsing,
         pendingBoosters: [{vaccine: "bordetella", reference: "RAC-7QK2MD", appointmentDate}],
       })]});
@@ -641,9 +694,9 @@ class AgentifiedSiteTest {
         App.page.updateDraft({ownerName: ""});
         return SiteHarness.holdArguments();
       }, "ownerName"],
-      ["a night with no large room", () => {
+      ["a night with no large room (Sat, Feb 13)", () => {
         SiteHarness.fillDraft();
-        App.page.updateDraft({checkIn: "2026-12-30", checkOut: "2027-01-02"});
+        App.page.updateDraft({dogs: [SiteHarness.dog("Max", 72, {vaccines: {...SiteHarness.GOOD_VACCINES}})]});
         return SiteHarness.holdArguments();
       }, "checkIn"],
     ];
@@ -903,6 +956,7 @@ test("check_availability names a full night and changes nothing", AgentifiedSite
 test("quote_stay prices every rule as worked out by hand and changes nothing", AgentifiedSiteTest.testQuoteStayPricesByHand);
 test("update_draft changes the draft and form in one step, and a refusal changes nothing", AgentifiedSiteTest.testUpdateDraftChangesTheDraft);
 test("\"Feb 12 to 16\" becomes 2027-02-12 to 2027-02-16 from today in get_lodge_info", AgentifiedSiteTest.testDatesInWordsBecomeDates);
+test("unknown vaccines lead to the clinic through care_coordinator, not to a form with date fields", AgentifiedSiteTest.testUnknownVaccinesGoToTheClinic);
 test("a hold is refused while a vaccine fails with no pending booster", AgentifiedSiteTest.testHoldRefusedWhileAVaccineFails);
 test("the hold needs confirmation, only booking_clerk has it, and a decline changes nothing", AgentifiedSiteTest.testIrreversibleActionNeedsConfirmation);
 test("the hold has its own dialog words", AgentifiedSiteTest.testDialogWordsAreFilledIn);

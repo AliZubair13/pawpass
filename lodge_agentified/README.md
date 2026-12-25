@@ -27,7 +27,7 @@ node --test "lodge_agentified/tests/*.test.mjs"
 
 ## Try it
 
-- Board my 72 lb golden Max, Feb 12 to 16, with a bath before pickup
+- Board my 72 lb golden Max, Feb 12 to 16, with a bath before pickup (Large is full on Sat, Feb 13 and Sun, Feb 14. Medium has one room left each night from Feb 12 to 15.)
 - What does a small dog cost over Presidents' Day weekend?
 - Is there a large room free from Jan 8 to 11?
 - What vaccines does my dog need, and what if one runs out during the stay?
@@ -49,6 +49,11 @@ Shared rules in `commondefs.replacement_strings`:
   - No stay is held until every dog meets the vaccine policy or has a pending clinic booster. Clinic results go into the draft, and the page's own check decides.
   - A groom is booked only after the stay is held, only on its check-out date, at the lodge. If that day is full, the assistant offers the groomer's next open date, which the visitor books on the groomer's site, or no groom. It never moves the stay to fit a groom.
 - `partner_rules` is the skill's template text, on `care_coordinator`.
+
+How the assistant asks:
+- It does not ask for vaccine dates, and never puts vaccine date fields in a chat form. It offers "I can check Max's vaccines with Riverside Animal Clinic. A window from the clinic will ask you for his pet ID." It asks for the dates only if the visitor declines the clinic or the check fails.
+- It asks for the coat only when booking the bath.
+- It asks for the name to hold the stay under only just before the hold.
 
 The assistant declines payments, cats and other animals, medical advice and shots, and cancelling or changing a held stay through chat.
 

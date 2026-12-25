@@ -153,6 +153,44 @@ test("medium has one room left over Christmas, so one dog fits and two do not", 
   assert.equal(two.fullNight.date, "2026-12-24");
 });
 
+// ---- Presidents' Day weekend ------------------------------------------------------
+
+test("large is full on Sat, Feb 13 and Sun, Feb 14, so a large stay over the weekend is refused", () => {
+  const today = "2027-01-10";
+  const store = new SiteStore();
+  const large = store.availability({ checkIn: "2027-02-12", checkOut: "2027-02-16", size: "large", today: today });
+  assertRefusal(large, "checkIn");
+  assert.equal(large.fullNight.date, "2027-02-13");
+  assert.equal(large.reason, "No large room free on the night of Sat, Feb 13, 2027 (0 left).");
+  assert.deepEqual(large.nights.map((night) => night.roomsLeft), [2, 0, 0, 3]);
+  // Holding the stay is refused for the same night.
+  heldDraft(store, { checkIn: "2027-02-12", checkOut: "2027-02-16", dogs: [dog("Max", 72, { vaccines: GOOD_VACCINES })] });
+  const hold = store.checkHold({ expectedVersion: 1, today: today });
+  assertRefusal(hold, "checkIn");
+  assert.equal(hold.fullNight.date, "2027-02-13");
+  assert.match(hold.reason, /Sat, Feb 13, 2027/);
+});
+
+test("medium has one room left each night of the weekend: one dog fits, at the peak rate every night", () => {
+  const today = "2027-01-10";
+  const store = new SiteStore();
+  const one = store.availability({ checkIn: "2027-02-12", checkOut: "2027-02-16", size: "medium", today: today });
+  assert.equal(one.ok, true);
+  assert.deepEqual(one.nights.map((night) => night.roomsLeft), [1, 1, 1, 1]);
+  const two = store.availability({ checkIn: "2027-02-12", checkOut: "2027-02-16", size: "medium", rooms: 2, today: today });
+  assertRefusal(two, "checkIn");
+  assert.equal(two.fullNight.date, "2027-02-12");
+  const quote = store.quoteStay({ today: today, checkIn: "2027-02-12", checkOut: "2027-02-16", dogs: [dog("Moose", 40)] });
+  assert.equal(quote.ok, true, quote.reason);
+  assert.equal(quote.nightCount, 4);
+  for (const night of quote.dogs[0].nights) {
+    // $55 plus the 20% peak surcharge of $11.
+    assert.deepEqual([night.peak, night.baseCents, night.peakSurchargeCents, night.rateCents], [true, 5500, 1100, 6600]);
+  }
+  // 4 x $66 = $264; deposit 25% = $66.
+  assert.deepEqual([quote.totalCents, quote.total, quote.depositCents, quote.deposit], [26400, "$264.00", 6600, "$66.00"]);
+});
+
 test("a stay over 21 nights is refused, and 21 nights is allowed", () => {
   const store = new SiteStore();
   const tooLong = store.quoteStay({ today: TODAY, checkIn: "2027-01-05", checkOut: "2027-01-27", dogs: [dog("Pip", 15)] });
