@@ -196,6 +196,10 @@ class AgentifiedSiteTest {
       assert.ok(instructions.includes("This clinic cannot give medical advice, diagnoses or prescriptions, handle emergencies, take payments"));
       assert.ok(instructions.includes("For a sick or hurt pet, say to call a vet, and for an emergency to call one right away."));
       assert.ok(!instructions.includes("When you have no website_* tools"));
+      // The shared date rule: work dates out from today, never make the visitor type them.
+      assert.ok(instructions.includes("Dates: never ask the visitor to type a date as YYYY-MM-DD."));
+      assert.ok(instructions.includes('A date without a year, such as "Feb 15", is the next one on or after today.'));
+      assert.ok(instructions.includes("Ask only when a date is truly ambiguous"));
     }
     assert.ok(front.instructions.includes("Do not ask the visitor to confirm an irreversible action"));
     assert.ok(front.instructions.includes("never ask for or repeat a pet ID or owner name, and say the clinic's window will ask the owner for them."));
@@ -390,6 +394,70 @@ class AgentifiedSiteTest {
     const form = App.page.checkVaccines({petId: " max-4821 ", ownerLastName: " RIVERA ", vaccines: ["dhpp", "rabies", "bordetella"], validThrough: "2027-08-01"});
     assert.deepEqual(form.check, {validThrough: max.validThrough, vaccines: max.vaccines});
     document.getElementById("check-pet-id-error").textContent = "";
+  }
+
+  /**
+   * Work out a date without a year as the date rule says: the next one on or after today.
+   *
+   * :param today: "YYYY-MM-DD".
+   * :param month: 1 to 12.
+   * :param day: 1 to 31.
+   * :return: "YYYY-MM-DD".
+   */
+  static nextOnOrAfter(today, month, day) {
+    const year = Number(today.slice(0, 4));
+    const pad = (value) => String(value).padStart(2, "0");
+    const thisYear = `${year}-${pad(month)}-${pad(day)}`;
+    return thisYear >= today ? thisYear : `${year + 1}-${pad(month)}-${pad(day)}`;
+  }
+
+  /**
+   * "Covered through Feb 15", asked on Thu, Dec 24, 2026: the front agent first reads
+   * today's date with its weekday from website_open_slots, then calls
+   * website_check_vaccines with validThrough "2027-02-15", and never asks the visitor to
+   * type the date. The model is scripted, so this checks what the agent is given and
+   * that the call it should make works; only a live check shows a real model follows it.
+   */
+  static async testDateInWordsBecomesADate() {
+    const loaded = await SiteHarness.load();
+    const registry = await SiteHarness.registry();
+    const expected = AgentifiedSiteTest.nextOnOrAfter(SiteHarness.TODAY, 2, 15);
+    assert.equal(expected, "2027-02-15");
+    const before = SiteHarness.snapshot();
+    const model = new ScriptedModel([
+      {
+        tool: "website_open_slots",
+        arguments: {},
+      },
+      {
+        tool: "website_check_vaccines",
+        arguments: {petId: "MAX-4821", ownerLastName: "Rivera", vaccines: ["bordetella"], validThrough: expected},
+      },
+      {
+        text: "Max's Bordetella is not valid through Mon, Feb 15, 2027: it expired on Mon, Nov 30, 2026.",
+      },
+    ]);
+    const ctx = SiteHarness.context(loaded, registry, model, SiteHarness.approve);
+    const result = await runAgent(ctx, ctx.frontMan, "Is MAX-4821 (owner Rivera) covered for Bordetella through Feb 15?", null, []);
+    // The agent is told how to read dates, and the tool it calls first gives today.
+    const system = model.calls[0].messages[0].content;
+    assert.ok(system.includes('A date without a year, such as "Feb 15", is the next one on or after today.'));
+    assert.ok(system.includes("never ask the visitor to type a date as YYYY-MM-DD"));
+    const [slots] = model.toolResults(1);
+    assert.equal(slots.status, "succeeded");
+    assert.deepEqual(slots.result.today, {date: "2026-12-24", label: "Thu, Dec 24, 2026"});
+    // The vaccine check ran with the worked-out date and answered for it.
+    const [, check] = model.toolResults(2);
+    assert.equal(check.status, "succeeded");
+    assert.deepEqual(check.result.validThrough, {date: "2027-02-15", label: "Mon, Feb 15, 2027"});
+    assert.deepEqual(check.result.vaccines, [{name: "bordetella", valid: false, expires: {date: "2026-11-30", label: "Mon, Nov 30, 2026"}}]);
+    assert.ok(!/YYYY-MM-DD/.test(result.text), "The answer asks the visitor for a date format.");
+    assert.equal(model.calls.length, 3);
+    assert.deepEqual(SiteHarness.snapshot(), before);
+    // The same rule for other dates on Thu, Dec 24, 2026: a date already passed this
+    // year moves to next year, and today itself counts.
+    assert.equal(AgentifiedSiteTest.nextOnOrAfter(SiteHarness.TODAY, 12, 24), "2026-12-24");
+    assert.equal(AgentifiedSiteTest.nextOnOrAfter(SiteHarness.TODAY, 1, 2), "2027-01-02");
   }
 
   /**
@@ -769,6 +837,7 @@ test("a shared write lists exact callers, never \"*\"", AgentifiedSiteTest.testS
 test("each agent reads the free times through a website tool, within the call budget", AgentifiedSiteTest.testReadActionRunsAsTool);
 test("open_slots lists the days asked for with the clinic's facts and changes nothing", AgentifiedSiteTest.testOpenSlotsReadsWithoutChanges);
 test("check_vaccines returns only status and expiry, and matches the page's form", AgentifiedSiteTest.testCheckVaccinesReadsOnlyStatus);
+test("a date in words is worked out from today in open_slots, not asked as YYYY-MM-DD", AgentifiedSiteTest.testDateInWordsBecomesADate);
 test("the booking needs confirmation, only appointments has it, and a decline changes nothing", AgentifiedSiteTest.testIrreversibleActionNeedsConfirmation);
 test("the booking has its own dialog words", AgentifiedSiteTest.testDialogWordsAreFilledIn);
 test("the page has no template text left", AgentifiedSiteTest.testAssistantSectionIsFilledIn);

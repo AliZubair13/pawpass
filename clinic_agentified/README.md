@@ -44,6 +44,8 @@ The network is `riverside_clinic`, with the model `alibaba/qwen3.8-flash` (the d
 | `riverside_clinic_desk` | Front agent. It reads, explains and answers callers from other sites. | `website_open_slots`, `website_check_vaccines`, `website_share_vaccine_status`, `appointments` |
 | `appointments` | Holds the booking, which cannot be undone. It cannot see the chat. | `website_open_slots`, `website_book_booster` |
 
+Both agents share the `date_rules` string in `commondefs.replacement_strings`. Visitors never type dates as YYYY-MM-DD. The agent works the date out from today's date and weekday, which `open_slots` returns as `today`. A date without a year, such as "Feb 15", is the next one on or after today. "Tomorrow" and weekday names such as "next Friday" count from today. The agent asks only when a date is truly ambiguous, such as "3/4".
+
 The assistant declines medical advice, diagnoses, prescriptions and emergencies, and says to call a vet. It also declines payments (boosters are paid at the visit), cancelling or changing an appointment, vaccines other than the three boosters, and anything from a pet's record beyond vaccine status.
 
 ## Page actions (`site-actions.js`)

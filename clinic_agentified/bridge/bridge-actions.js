@@ -45,7 +45,7 @@ class BridgeActions {
   static openSlotsAction() {
     return {
       name: "open_slots",
-      description: "Read today's date, the bookable dates, free booster appointment times (slotId and time) per day, and the clinic's facts: vaccines with prices, hours, closed dates, address and walk-ins. Changes nothing. Call it before answering about times, prices, hours or dates, and again in each turn that needs it.",
+      description: "Read today's date with its weekday, the bookable dates, free booster appointment times (slotId and time) per day, and the clinic's facts: vaccines with prices, hours, closed dates, address and walk-ins. Changes nothing. Call it first in each turn that needs today's date, such as to turn \"Feb 15\" or \"next Friday\" into YYYY-MM-DD, and before answering about times, prices, hours or dates.",
       effect: "read",
       availability: "bridge",
       callerOrigins: BridgeActions.EVERY_SITE,
