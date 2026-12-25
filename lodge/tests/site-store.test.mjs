@@ -296,6 +296,8 @@ test("holdBooking holds the rooms and returns a receipt with the deposit and exp
   assert.equal(receipt.ok, true);
   assert.match(receipt.reference, /^HPL-[A-Z0-9]{6}$/);
   assert.equal(receipt.status, "held");
+  assert.equal(check.status, "held");
+  assert.deepEqual(receipt.pendingBoosters, []);
   assert.equal(receipt.totalCents, check.quote.totalCents);
   assert.equal(receipt.depositDueCents, check.quote.depositCents);
   assert.equal(receipt.depositDue, SiteStore.money(check.quote.depositCents));
@@ -306,6 +308,88 @@ test("holdBooking holds the rooms and returns a receipt with the deposit and exp
   const again = store.holdBooking({ expectedVersion: 1, today: TODAY, time: "14:31" });
   assert.equal(again.ok, false);
   assert.equal(store.heldBookings().length, 1);
+});
+
+// ---- Pending clinic boosters ----------------------------------------------------
+
+// Bear's DHPP expires 2027-01-12, before check-out on 2027-01-13. Check-in is 2027-01-10.
+function draftWithBooster(store, booster) {
+  return heldDraft(store, {
+    dogs: [
+      dog("Pip", 15, { vaccines: GOOD_VACCINES }),
+      dog("Bear", 80, {
+        vaccines: { ...GOOD_VACCINES, dhpp: "2027-01-12" },
+        pendingBoosters: booster === undefined ? [] : [booster],
+      }),
+    ],
+  });
+}
+
+test("a booster the day before check-in lets the stay be held pending the booster", () => {
+  const store = new SiteStore();
+  const draft = draftWithBooster(store, { vaccine: "dhpp", reference: " rac-7qk2md ", appointmentDate: "2027-01-09" });
+  assert.equal(draft.ok, true, draft.reason);
+  assert.deepEqual(draft.draft.dogs[1].pendingBoosters, [{ vaccine: "dhpp", reference: "RAC-7QK2MD", appointmentDate: "2027-01-09" }]);
+  const check = store.checkHold({ expectedVersion: 1, today: TODAY });
+  assert.equal(check.ok, true, check.reason);
+  assert.equal(check.status, "held_pending_booster");
+  const receipt = store.holdBooking({ expectedVersion: 1, today: TODAY, time: "09:15" });
+  assert.equal(receipt.status, "held_pending_booster");
+  assert.deepEqual(receipt.pendingBoosters, [{
+    dog: "Bear",
+    vaccine: "dhpp",
+    name: "DHPP",
+    reference: "RAC-7QK2MD",
+    appointmentDate: { date: "2027-01-09", label: "Sat, Jan 9, 2027" },
+  }]);
+});
+
+test("a booster on the check-in day does not cover the vaccine", () => {
+  const store = new SiteStore();
+  draftWithBooster(store, { vaccine: "dhpp", reference: "RAC-7QK2MD", appointmentDate: "2027-01-10" });
+  const result = store.checkHold({ expectedVersion: 1, today: TODAY });
+  assertRefusal(result, "dogs[1].pendingBoosters.dhpp.appointmentDate");
+  assert.match(result.reason, /^Bear: DHPP expires Tue, Jan 12, 2027.*at least 1 day before check-in on Sun, Jan 10, 2027\.$/);
+  assertRefusal(store.holdBooking({ expectedVersion: 1, today: TODAY, time: "09:15" }), "dogs[1].pendingBoosters.dhpp.appointmentDate");
+  assert.deepEqual(store.heldBookings(), []);
+});
+
+test("a booster today or earlier does not cover the vaccine", () => {
+  const store = new SiteStore();
+  draftWithBooster(store, { vaccine: "dhpp", reference: "RAC-7QK2MD", appointmentDate: TODAY });
+  assertRefusal(store.checkHold({ expectedVersion: 1, today: TODAY }), "dogs[1].pendingBoosters.dhpp.appointmentDate");
+});
+
+test("a booster without a clinic reference is refused", () => {
+  const store = new SiteStore();
+  const missing = draftWithBooster(store, { vaccine: "dhpp", appointmentDate: "2027-01-09" });
+  assertRefusal(missing, "dogs[1].pendingBoosters.dhpp.reference");
+  assert.match(missing.reason, /reference/);
+  assert.equal(store.currentDraft(), null, "The refused draft was not stored.");
+  assertRefusal(draftWithBooster(store, { vaccine: "dhpp", reference: "HPL-7QK2MD", appointmentDate: "2027-01-09" }),
+    "dogs[1].pendingBoosters.dhpp.reference");
+  assertRefusal(draftWithBooster(store, { vaccine: "flu", reference: "RAC-7QK2MD", appointmentDate: "2027-01-09" }),
+    "dogs[1].pendingBoosters[0].vaccine");
+  // A hold of a draft given directly is checked the same way.
+  const policy = SiteStore.checkVaccinePolicy({
+    checkIn: "2027-01-10", checkOut: "2027-01-13", today: TODAY,
+    vaccines: { ...GOOD_VACCINES, dhpp: "2027-01-12" },
+    pendingBoosters: [{ vaccine: "dhpp", reference: "", appointmentDate: "2027-01-09" }],
+  });
+  assertRefusal(policy, "pendingBoosters.dhpp.reference");
+});
+
+test("a booster for a vaccine that already passes leaves a clean hold", () => {
+  const store = new SiteStore();
+  heldDraft(store, {
+    dogs: [dog("Pip", 15, {
+      vaccines: GOOD_VACCINES,
+      pendingBoosters: [{ vaccine: "rabies", reference: "RAC-7QK2MD", appointmentDate: "2027-01-09" }],
+    })],
+  });
+  const receipt = store.holdBooking({ expectedVersion: 1, today: TODAY, time: "09:15" });
+  assert.equal(receipt.status, "held");
+  assert.deepEqual(receipt.pendingBoosters, []);
 });
 
 test("holdBooking refuses a missing time before anything else", () => {

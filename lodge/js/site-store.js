@@ -114,6 +114,17 @@ export class SiteStore {
   ];
 
   /**
+   * A booster booked at Riverside Animal Clinic, such as "RAC-7QK2MD", lets a dog whose
+   * vaccine fails the policy be held as "held_pending_booster".
+   */
+  static BOOSTER_REFERENCE = /^RAC-[A-Z0-9]{6}$/;
+
+  /**
+   * The booster appointment must be at least this many days before check-in.
+   */
+  static BOOSTER_LEAD_DAYS = 1;
+
+  /**
    * Existing bookings with fixed dates, one room each, so availability looks real.
    * Large is full on the nights of 2026-12-31 and 2027-01-01; medium has 5 of 6 rooms
    * taken on the nights of 2026-12-24 to 2026-12-27.
@@ -355,7 +366,9 @@ export class SiteStore {
     const list = `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
     return `Every dog needs current ${list} vaccines, each valid through the check-out date. ` +
       "A vaccine that expires on the check-out day itself is fine; one that expires the day before is not. " +
-      "Enter each expiry date from your dog's vaccine certificate when you book.";
+      "Enter each expiry date from your dog's vaccine certificate when you book. " +
+      "If one would lapse, you can still hold the stay with a booster booked at Riverside Animal Clinic " +
+      "after today and at least 1 day before check-in: record its clinic reference and date.";
   }
 
   /**
@@ -403,6 +416,11 @@ export class SiteStore {
       vaccinePolicy: {
         vaccines: SiteStore.VACCINES.map((vaccine) => ({ ...vaccine })),
         text: SiteStore.vaccinePolicyText(),
+        pendingBooster: {
+          clinic: "Riverside Animal Clinic",
+          referenceExample: "RAC-7QK2MD",
+          minDaysBeforeCheckIn: SiteStore.BOOSTER_LEAD_DAYS,
+        },
       },
     };
   }
@@ -514,6 +532,12 @@ export class SiteStore {
         return vaccines;
       }
     }
+    if (dog.pendingBoosters !== undefined) {
+      const boosters = SiteStore.checkPendingBoosters(dog.pendingBoosters, `${at}.pendingBoosters`);
+      if (boosters) {
+        return boosters;
+      }
+    }
     return null;
   }
 
@@ -560,6 +584,54 @@ export class SiteStore {
       if (value !== null && value !== undefined && !SiteStore.isDate(value)) {
         return SiteStore.refusal(
           `Write the ${key} expiry date as YYYY-MM-DD, or leave it empty.`, `${field}.${key}`);
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Check the shape of a dog's pending clinic boosters: a list of at most one per vaccine,
+   * each {vaccine, reference, appointmentDate} with a reference such as "RAC-7QK2MD" and
+   * a date. Whether the date fits the stay is checked with the policy, at hold time.
+   *
+   * :param boosters: The list.
+   * :param field: The field prefix for a refusal, such as "dogs[0].pendingBoosters".
+   * :return: A refusal, or null when the list is well formed. A refusal about one
+   *   booster names its field by vaccine, such as "dogs[0].pendingBoosters.rabies.reference".
+   */
+  static checkPendingBoosters(boosters, field) {
+    if (!Array.isArray(boosters)) {
+      return SiteStore.refusal("Pending boosters must be a list.", field);
+    }
+    const known = SiteStore.VACCINES.map((vaccine) => vaccine.id);
+    const seen = new Set();
+    for (let index = 0; index < boosters.length; index += 1) {
+      const booster = boosters[index];
+      if (booster === null || typeof booster !== "object" || Array.isArray(booster)) {
+        return SiteStore.refusal("Each pending booster needs a vaccine, a clinic reference and a date.", `${field}[${index}]`);
+      }
+      if (!known.includes(booster.vaccine)) {
+        return SiteStore.refusal(
+          `Choose the booster's vaccine from: ${known.join(", ")}.`, `${field}[${index}].vaccine`);
+      }
+      const at = `${field}.${booster.vaccine}`;
+      const name = SiteStore.VACCINES.find((vaccine) => vaccine.id === booster.vaccine).name;
+      if (seen.has(booster.vaccine)) {
+        return SiteStore.refusal(`A ${name} booster is listed twice.`, at);
+      }
+      seen.add(booster.vaccine);
+      const reference = typeof booster.reference === "string" ? booster.reference.trim().toUpperCase() : "";
+      if (reference === "") {
+        return SiteStore.refusal(
+          `Enter the clinic's reference for the ${name} booster, such as RAC-7QK2MD.`, `${at}.reference`);
+      }
+      if (!SiteStore.BOOSTER_REFERENCE.test(reference)) {
+        return SiteStore.refusal(
+          `A clinic booster reference looks like RAC-7QK2MD: RAC- and 6 letters or digits.`, `${at}.reference`);
+      }
+      if (!SiteStore.isDate(booster.appointmentDate)) {
+        return SiteStore.refusal(
+          `Enter the date of the ${name} booster appointment, written as YYYY-MM-DD.`, `${at}.appointmentDate`);
       }
     }
     return null;
@@ -819,21 +891,40 @@ export class SiteStore {
 
   /**
    * Check one dog's vaccines against the policy: rabies, DHPP and bordetella must each
-   * be valid through the check-out date. Expiring on the check-out date is fine.
+   * be valid through the check-out date. Expiring on the check-out date is fine. A
+   * vaccine that fails can be covered by a pending clinic booster whose appointment is
+   * after today and at least BOOSTER_LEAD_DAYS before check-in.
    *
    * :param input.checkOut: The check-out date.
    * :param input.vaccines: {rabies, dhpp, bordetella}, each an expiry date or null.
+   * :param input.pendingBoosters: Optional [{vaccine, reference, appointmentDate}].
+   * :param input.today: Today's date; needed when pendingBoosters is given.
+   * :param input.checkIn: The check-in date; needed when pendingBoosters is given.
    * :return: {ok, missing: [ids], expiresBefore: [{vaccine, name, expires, expiresLabel}],
-   *   checkOut}; when ok is false, reason and field say what to fix.
+   *   pendingBoosters: [{vaccine, name, reference, appointmentDate: {date, label}}] (the
+   *   boosters that cover a failing vaccine), checkOut}; when ok is false, reason and
+   *   field say what to fix.
    */
   static checkVaccinePolicy(input) {
-    const { checkOut, vaccines } = input ?? {};
+    const { checkOut, vaccines, pendingBoosters = [], today, checkIn } = input ?? {};
     if (!SiteStore.isDate(checkOut)) {
       return SiteStore.refusal("Choose a check-out date, written as YYYY-MM-DD.", "checkOut");
     }
     const shape = SiteStore.checkVaccineDates(vaccines, "vaccines");
     if (shape) {
       return shape;
+    }
+    const boosterShape = SiteStore.checkPendingBoosters(pendingBoosters, "pendingBoosters");
+    if (boosterShape) {
+      return boosterShape;
+    }
+    if (pendingBoosters.length > 0) {
+      if (!SiteStore.isDate(today)) {
+        return SiteStore.refusal("Today's date must be a real date written as YYYY-MM-DD.", "today");
+      }
+      if (!SiteStore.isDate(checkIn)) {
+        return SiteStore.refusal("Choose a check-in date, written as YYYY-MM-DD.", "checkIn");
+      }
     }
     const missing = [];
     const expiresBefore = [];
@@ -850,25 +941,58 @@ export class SiteStore {
         });
       }
     }
+    const nameOf = (id) => SiteStore.VACCINES.find((vaccine) => vaccine.id === id).name;
+    const covered = [];
+    const problems = [];
+    const latest = pendingBoosters.length > 0 ? SiteStore.addDays(checkIn, -SiteStore.BOOSTER_LEAD_DAYS) : null;
+    for (const id of [...missing, ...expiresBefore.map((entry) => entry.vaccine)]) {
+      const booster = pendingBoosters.find((entry) => entry.vaccine === id);
+      if (booster === undefined) {
+        continue;
+      }
+      const date = booster.appointmentDate;
+      if (date > today && date <= latest) {
+        covered.push({
+          vaccine: id,
+          name: nameOf(id),
+          reference: booster.reference.trim().toUpperCase(),
+          appointmentDate: SiteStore.dated(date),
+        });
+      } else {
+        problems.push({
+          vaccine: id,
+          field: `pendingBoosters.${id}.appointmentDate`,
+          reason: `The ${nameOf(id)} booster on ${SiteStore.dateLabel(date)} must be after today and ` +
+            `at least ${SiteStore.BOOSTER_LEAD_DAYS} day before check-in on ${SiteStore.dateLabel(checkIn)}.`,
+        });
+      }
+    }
+    const isCovered = (id) => covered.some((entry) => entry.vaccine === id);
     const result = {
-      ok: missing.length === 0 && expiresBefore.length === 0,
+      ok: missing.every(isCovered) && expiresBefore.every((entry) => isCovered(entry.vaccine)),
       missing: missing,
       expiresBefore: expiresBefore,
+      pendingBoosters: covered,
       checkOut: SiteStore.dated(checkOut),
     };
     if (result.ok) {
       return result;
     }
-    const nameOf = (id) => SiteStore.VACCINES.find((vaccine) => vaccine.id === id).name;
     const parts = [];
-    if (missing.length > 0) {
-      parts.push(`No record for ${missing.map(nameOf).join(", ")}.`);
+    const uncoveredMissing = missing.filter((id) => !isCovered(id));
+    if (uncoveredMissing.length > 0) {
+      parts.push(`No record for ${uncoveredMissing.map(nameOf).join(", ")}.`);
     }
-    for (const entry of expiresBefore) {
+    for (const entry of expiresBefore.filter((item) => !isCovered(item.vaccine))) {
       parts.push(`${entry.name} expires ${entry.expiresLabel}, before check-out on ${result.checkOut.label}.`);
     }
-    const first = missing.length > 0 ? missing[0] : expiresBefore[0].vaccine;
-    return { ...result, reason: parts.join(" "), field: `vaccines.${first}` };
+    for (const problem of problems) {
+      parts.push(problem.reason);
+    }
+    const first = problems.length > 0
+      ? problems[0].field
+      : `vaccines.${uncoveredMissing.length > 0 ? uncoveredMissing[0] : expiresBefore.find((item) => !isCovered(item.vaccine)).vaccine}`;
+    return { ...result, reason: parts.join(" "), field: first };
   }
 
   /**
@@ -952,6 +1076,11 @@ export class SiteStore {
           dhpp: dog.vaccines?.dhpp ?? null,
           bordetella: dog.vaccines?.bordetella ?? null,
         },
+        pendingBoosters: (dog.pendingBoosters ?? []).map((booster) => ({
+          vaccine: booster.vaccine,
+          reference: booster.reference.trim().toUpperCase(),
+          appointmentDate: booster.appointmentDate,
+        })),
       })),
     };
   }
@@ -1033,7 +1162,9 @@ export class SiteStore {
    * :param input.draft: The draft to check; the current draft when left out.
    * :param input.expectedVersion: The version the visitor saw.
    * :param input.today: Today's date.
-   * :return: {ok: true, version, quote, availability, vaccines}, or a refusal.
+   * :return: {ok: true, version, status, quote, availability, vaccines, pendingBoosters},
+   *   or a refusal. status is "held_pending_booster" when a pending clinic booster
+   *   covers a failing vaccine, else "held"; pendingBoosters lists each one with its dog.
    */
   checkHold(input) {
     const { draft, expectedVersion, today } = input ?? {};
@@ -1073,23 +1204,35 @@ export class SiteStore {
       availability[size] = result;
     }
     const vaccines = [];
+    const pendingBoosters = [];
     for (let index = 0; index < target.dogs.length; index += 1) {
       const dog = target.dogs[index];
       // quoteStay already checked the record's shape, so this result is a policy verdict.
-      const result = SiteStore.checkVaccinePolicy({ checkOut: target.checkOut, vaccines: dog.vaccines ?? {} });
+      const result = SiteStore.checkVaccinePolicy({
+        checkOut: target.checkOut,
+        vaccines: dog.vaccines ?? {},
+        pendingBoosters: dog.pendingBoosters ?? [],
+        today: today,
+        checkIn: target.checkIn,
+      });
       vaccines.push({ name: dog.name, ...result });
       if (!result.ok) {
         return SiteStore.refusal(`${dog.name}: ${result.reason}`, `dogs[${index}].${result.field}`, {
           vaccines: vaccines,
         });
       }
+      for (const booster of result.pendingBoosters) {
+        pendingBoosters.push({ dog: dog.name, ...booster });
+      }
     }
     return {
       ok: true,
       version: this.version,
+      status: pendingBoosters.length > 0 ? "held_pending_booster" : "held",
       quote: quote,
       availability: availability,
       vaccines: vaccines,
+      pendingBoosters: pendingBoosters,
     };
   }
 
@@ -1126,7 +1269,8 @@ export class SiteStore {
    * :param input.expectedVersion: The version the visitor saw.
    * :param input.today: Today's date.
    * :param input.time: The time now, "HH:MM" on a 24-hour clock, for the hold expiry.
-   * :return: The receipt, or a refusal.
+   * :return: The receipt, with status "held" or "held_pending_booster" and each pending
+   *   booster, or a refusal.
    */
   holdBooking(input) {
     const { draft, expectedVersion, today, time } = input ?? {};
@@ -1152,7 +1296,7 @@ export class SiteStore {
     const receipt = {
       ok: true,
       reference: reference,
-      status: "held",
+      status: check.status,
       business: SiteStore.BUSINESS.name,
       ownerName: target.ownerName.trim(),
       checkIn: quote.checkIn,
@@ -1170,6 +1314,7 @@ export class SiteStore {
       total: quote.total,
       depositDueCents: quote.depositCents,
       depositDue: quote.deposit,
+      pendingBoosters: check.pendingBoosters,
       balanceCents: quote.balanceCents,
       balance: quote.balance,
       heldAt: { ...SiteStore.dated(today), time: time },

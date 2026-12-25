@@ -671,6 +671,15 @@ summary {
   font-weight: 600;
 }
 
+/* A dog's pending clinic boosters, closed until needed. */
+.boosters {
+  margin-top: 0.75rem;
+}
+
+.boosters .subgroup {
+  margin-top: 0.5rem;
+}
+
 .night-lines {
   margin: 0.35rem 0 0;
   padding-left: 1.1rem;

@@ -138,6 +138,11 @@ export class App {
     if (Object.hasOwn(simple, field ?? "")) {
       return simple[field];
     }
+    const booster = /^dogs\[(\d+)\]\.pendingBoosters\.(\w+)\.(reference|appointmentDate)$/.exec(field ?? "");
+    if (booster) {
+      const [, index, vaccine, part] = booster;
+      return `dog-${index}-booster-${vaccine}-${part === "reference" ? "reference" : "date"}`;
+    }
     const match = /^dogs\[(\d+)\](?:\.(name|weightLb|suite|addOns|vaccines)(?:\.(\w+))?)?$/.exec(field ?? "");
     if (!match) {
       return null;
@@ -660,6 +665,39 @@ export class App {
     vaccines.append(vaccineRow);
     set.append(vaccines);
 
+    // A vaccine that would lapse can be covered by a booster booked at the clinic.
+    const boosters = App.element("details", undefined, "boosters");
+    boosters.open = (dog.pendingBoosters ?? []).length > 0;
+    boosters.append(App.element("summary", "Booked a booster at Riverside Animal Clinic?"));
+    const boosterSet = App.element("fieldset", undefined, "subgroup");
+    boosterSet.append(App.element("legend", "Pending boosters, from the clinic's confirmation"));
+    boosterSet.append(App.element("p",
+      "If a vaccine would lapse before check-out, enter the clinic's booking reference and date. " +
+      "The appointment must be at least 1 day before check-in.", "hint"));
+    for (const vaccine of SiteStore.VACCINES) {
+      const recorded = (dog.pendingBoosters ?? []).find((entry) => entry.vaccine === vaccine.id);
+      const reference = App.element("input");
+      reference.dataset.booster = vaccine.id;
+      reference.dataset.boosterPart = "reference";
+      reference.autocomplete = "off";
+      reference.maxLength = 10;
+      reference.placeholder = "RAC-7QK2MD";
+      reference.value = recorded?.reference ?? "";
+      const date = App.element("input");
+      date.type = "date";
+      date.dataset.booster = vaccine.id;
+      date.dataset.boosterPart = "appointmentDate";
+      date.value = recorded?.appointmentDate ?? "";
+      const row = App.element("div", undefined, "row");
+      row.append(
+        field(`${prefix}-booster-${vaccine.id}-reference`, `${vaccine.name} booster reference`, reference),
+        field(`${prefix}-booster-${vaccine.id}-date`, `${vaccine.name} booster date`, date),
+      );
+      boosterSet.append(row);
+    }
+    boosters.append(boosterSet);
+    set.append(boosters);
+
     if (index > 0) {
       const remove = App.element("button", `Remove dog ${index + 1}`, "button-link remove-dog");
       remove.type = "button";
@@ -707,6 +745,13 @@ export class App {
         }
         for (const input of set.querySelectorAll("[data-vaccine]")) {
           assign(input, dog.vaccines?.[input.dataset.vaccine] ?? "");
+        }
+        for (const input of set.querySelectorAll("[data-booster]")) {
+          const recorded = (dog.pendingBoosters ?? []).find((entry) => entry.vaccine === input.dataset.booster);
+          assign(input, recorded?.[input.dataset.boosterPart] ?? "");
+        }
+        if ((dog.pendingBoosters ?? []).length > 0) {
+          set.querySelector("details.boosters").open = true;
         }
         set.querySelector(".size-hint").textContent = App.sizeHint(dog.weightLb);
       });
@@ -777,12 +822,13 @@ export class App {
     App.addDetail(list, "Check-out", quote.checkOut.label);
     App.addDetail(list, "Nights", String(quote.nightCount));
     const dogs = App.element("ul", undefined, "plain-list");
-    for (const dog of quote.dogs) {
+    quote.dogs.forEach((dog, index) => {
       const size = SiteStore.SIZES.find((entry) => entry.id === dog.size).name;
       const extras = [dog.suite ? "suite" : null, ...dog.addOns.map((addOn) => addOn.name.toLowerCase())].filter(Boolean);
       dogs.append(App.element("li",
-        `${dog.name}, ${size.toLowerCase()}${extras.length ? ` with ${extras.join(", ")}` : ""}: ${dog.total}. Vaccines OK.`));
-    }
+        `${dog.name}, ${size.toLowerCase()}${extras.length ? ` with ${extras.join(", ")}` : ""}: ${dog.total}. ` +
+        App.vaccineNote(review.vaccines[index].pendingBoosters)));
+    });
     App.addDetail(list, "Dogs", dogs);
     App.addDetail(list, "Total", quote.total);
     App.addDetail(list, "Deposit due now", quote.deposit);
@@ -790,6 +836,32 @@ export class App {
     document.querySelector("#hold-note").textContent =
       `Holding keeps the rooms for ${review.holdHours} hours. ${SiteStore.BUSINESS.demoNotice}`;
     this.reviewPanel.hidden = false;
+  }
+
+  /**
+   * Say whether a dog's vaccines pass, or which clinic boosters they wait on.
+   *
+   * :param boosters: The policy's pendingBoosters for the dog.
+   * :return: Text such as "Vaccines OK." or "Vaccines OK once the DHPP booster on Sat,
+   *   Jan 9, 2027 (RAC-7QK2MD) is given."
+   */
+  static vaccineNote(boosters) {
+    if (!boosters || boosters.length === 0) {
+      return "Vaccines OK.";
+    }
+    const list = boosters.map((booster) =>
+      `the ${booster.name} booster on ${booster.appointmentDate.label} (${booster.reference})`);
+    return `Vaccines OK once ${list.join(" and ")} ${boosters.length === 1 ? "is" : "are"} given.`;
+  }
+
+  /**
+   * Describe a hold's status for people.
+   *
+   * :param status: "held" or "held_pending_booster".
+   * :return: The text.
+   */
+  static statusText(status) {
+    return status === "held_pending_booster" ? "held, pending the clinic booster" : status;
   }
 
   /**
@@ -812,8 +884,16 @@ export class App {
     App.addDetail(list, "Total", receipt.total);
     App.addDetail(list, "Deposit due", receipt.depositDue);
     App.addDetail(list, "Hold expires", receipt.holdExpires.label);
+    if (receipt.pendingBoosters.length > 0) {
+      const boosters = App.element("ul", undefined, "plain-list");
+      for (const booster of receipt.pendingBoosters) {
+        boosters.append(App.element("li",
+          `${booster.dog}: ${booster.name} on ${booster.appointmentDate.label} (${booster.reference})`));
+      }
+      App.addDetail(list, "Pending boosters", boosters);
+    }
     document.querySelector("#receipt-note").textContent =
-      `Status: ${receipt.status}. ${receipt.notice}`;
+      `Status: ${App.statusText(receipt.status)}. ${receipt.notice}`;
     this.receiptPanel.hidden = false;
   }
 
@@ -891,12 +971,25 @@ export class App {
       for (const input of set.querySelectorAll("[data-vaccine]")) {
         vaccines[input.dataset.vaccine] = App.orNull(input.value);
       }
+      // A booster row counts once either of its two fields is filled in.
+      const boosters = {};
+      for (const input of set.querySelectorAll("[data-booster]")) {
+        boosters[input.dataset.booster] = {...boosters[input.dataset.booster], [input.dataset.boosterPart]: input.value.trim()};
+      }
+      const pendingBoosters = Object.entries(boosters)
+        .filter(([, parts]) => parts.reference !== "" || parts.appointmentDate !== "")
+        .map(([vaccine, parts]) => ({
+          vaccine: vaccine,
+          reference: parts.reference,
+          appointmentDate: App.orNull(parts.appointmentDate),
+        }));
       return {
         name: set.querySelector('[data-field="name"]').value,
         weightLb: weight === "" ? null : Number(weight),
         suite: set.querySelector('[data-field="suite"]').checked,
         addOns: [...set.querySelectorAll("[data-addon]:checked")].map((input) => input.dataset.addon),
         vaccines: vaccines,
+        pendingBoosters: pendingBoosters,
       };
     });
   }
