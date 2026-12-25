@@ -1,0 +1,78 @@
+{
+  "brand": "Suds & Snips Assistant",
+  "networks": [
+    {
+      "name": "suds_and_snips",
+      "front_man": "suds_and_snips_desk",
+      "hocon": "./suds_and_snips.network.json",
+      "description": "Ask Suds & Snips about grooming prices and free times, at the salon or on a visit at Hudson Paws Lodge, and book a groom.",
+      "tags": [
+        "agentified-website"
+      ],
+      "sample_queries": [
+        "How much is a full groom for a 70 lb dog with a double coat?",
+        "What times are free for a bath at the salon next Tuesday?",
+        "Book a nail trim at the salon next Wednesday at 9:00 for Biscuit, 20 lb, short coat.",
+        "Can your groomer visit my dog at Hudson Paws Lodge on checkout morning, and what does it cost?",
+        "Can you groom my cat?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "suds_and_snips",
+    "front_man": "suds_and_snips_desk",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#7a2d4b"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "suds_and_snips",
+        "front_man": "suds_and_snips_desk",
+        "aliases": [
+          "suds_and_snips",
+          "suds_and_snips_desk"
+        ],
+        "url": "suds_and_snips"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "quote",
+      "open_slots",
+      "book_groom"
+    ]
+  }
+}

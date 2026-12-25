@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "suds_and_snips",
+      "front_man": "suds_and_snips_desk",
+      "aliases": [
+        "suds_and_snips",
+        "suds_and_snips_desk"
+      ],
+      "url": "suds_and_snips"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}
