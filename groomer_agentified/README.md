@@ -46,6 +46,8 @@ Both agents share the clinic's `grounding_rules` and `date_rules` strings in `co
 
 The assistant declines medicated or flea treatments (and says to ask a vet), cat grooming, pickup and drop-off other than the grooming visits at Hudson Paws Lodge, payments (grooms are paid at the groom), cancelling or changing a booking, and services other than the bath and brush, full groom and nail trim.
 
+When the day asked for is closed or full, the agents say why and offer the first open day after it, from `nextAvailable` in `open_slots` (the shared `next_open_rules` string). For example, a lodge visit asked for Mon, Feb 15 gets Tue, Feb 16 with its free times.
+
 When the request comes from another site's assistant, the agents never ask for or repeat the dog's name: they say the groomer's window will ask the owner for it.
 
 ## Page actions (`site-actions.js`)
@@ -53,7 +55,7 @@ When the request comes from another site's assistant, the agents never ask for o
 | Action | Effect | Wraps |
 | --- | --- | --- |
 | `quote` | read | `App.page.quoteOnly`, which calls `SiteStore.publicQuote`: the size, each price line and the total, with today. It does not touch the page's price panel. |
-| `open_slots` | read | `App.page.slotsOnly`, which calls `SiteStore.publicSlots`: today, the bookable dates and the catalog, and with a service and location, the free start times on one day or up to seven days from it. A left-out date means the location's next open day. |
+| `open_slots` | read | `App.page.slotsOnly`, which calls `SiteStore.publicSlots`: today, the bookable dates and the catalog, and with a service and location, the free start times on one day or up to seven days from it. A left-out date means the location's next open day. When the days listed have no free time, `nextAvailable` gives the first later day that has some. |
 | `book_groom` | irreversible | `App.page.bookAt`, which runs the page's `book` with the date and time as one slot. The dialog in `site.js` first calls `App.page.previewBooking`, the same `SiteStore.checkBooking` that `book` runs. When the site refuses, no dialog opens. |
 
 `read` actions run without a dialog. Only `irreversible` actions ask the visitor first.

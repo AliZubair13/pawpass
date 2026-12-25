@@ -90,7 +90,7 @@ class SiteActions {
   static openSlotsAction() {
     return {
       name: "open_slots",
-      description: "Read today's date with its weekday, the bookable dates and the groomer's catalog: services, prices by size and coat, locations with hours and fees, closed days and dates. With a service and location, also the free start times on a day, or on several days from it. Changes nothing. Call it first in each turn that needs today's date, such as to turn \"Feb 15\" or \"next Friday\" into YYYY-MM-DD, and before answering about times, hours, dates or what the groomer offers.",
+      description: "Read today's date with its weekday, the bookable dates and the groomer's catalog: services, prices by size and coat, locations with hours and fees, closed days and dates. With a service and location, also the free start times on a day, or on several days from it; when those days have none, nextAvailable is the first later day that has some. Changes nothing. Call it first in each turn that needs today's date, such as to turn \"Feb 15\" or \"next Friday\" into YYYY-MM-DD, and before answering about times, hours, dates or what the groomer offers.",
       effect: "read",
       inputSchema: {
         type: "object",

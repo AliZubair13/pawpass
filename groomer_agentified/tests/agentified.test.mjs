@@ -371,6 +371,53 @@ class AgentifiedSiteTest {
   }
 
   /**
+   * A lodge visit asked for Mon, Feb 15, 2027, a day the groomer is closed: the agent
+   * reads today, then that day from website_open_slots, whose nextAvailable gives Tue,
+   * Feb 16 with its free times, which it offers. Both agents carry the rule. The model is
+   * scripted, so this checks what the agent is given and that its calls give it the
+   * day to offer.
+   */
+  static async testClosedDayOffersTheNextOpenDay() {
+    const loaded = await SiteHarness.load();
+    const registry = await SiteHarness.registry();
+    const rule = "then offer the first open day after it from nextAvailable in the same result";
+    for (const agent of ["suds_and_snips_desk", "bookings"]) {
+      assert.ok(loaded.network.getAgentSpec(agent).instructions.includes(rule), `${agent} lacks the next-open rule.`);
+    }
+    const before = SiteHarness.snapshot();
+    const model = new ScriptedModel([
+      {tool: "website_open_slots", arguments: {}},
+      {tool: "website_open_slots", arguments: {service: "bath", location: "lodge", date: "2027-02-15"}},
+      {text: "We're closed on Mondays, so Mon, Feb 15, 2027 is not possible. The first open day after it is Tue, Feb 16, 2027, with a lodge bath at 8:00 AM, 9:00 AM or 10:00 AM."},
+    ]);
+    const ctx = SiteHarness.context(loaded, registry, model, SiteHarness.approve);
+    const result = await runAgent(ctx, ctx.frontMan, "Can your groomer give my dog a bath at Hudson Paws Lodge on Feb 15?", null, []);
+    assert.ok(model.calls[0].messages[0].content.includes(rule));
+    const [, listing] = model.toolResults(2);
+    assert.equal(listing.status, "succeeded");
+    const times = listing.result.times;
+    assert.deepEqual(times.days.map((day) => [day.label, day.open, day.closedReason, day.available.length]), [
+      ["Mon, Feb 15, 2027", false, "Closed on Mondays", 0],
+    ]);
+    assert.equal(times.availableCount, 0);
+    assert.deepEqual([times.nextAvailable.date, times.nextAvailable.label, times.nextAvailable.hours], ["2027-02-16", "Tue, Feb 16, 2027", "8:00 AM to 11:00 AM"]);
+    assert.deepEqual(times.nextAvailable.available.map((slot) => slot.timeLabel), ["8:00 AM", "9:00 AM", "10:00 AM"]);
+    // Every time the agent offers is one open_slots listed as free.
+    for (const slot of times.nextAvailable.available) {
+      assert.ok(result.text.includes(slot.timeLabel), slot.timeLabel);
+    }
+    assert.ok(result.text.includes(times.nextAvailable.label));
+    // A day with free times has no nextAvailable; the last bookable day, a Monday, has
+    // none after it.
+    const open = await SiteHarness.run(registry, "open_slots", {service: "bath", location: "lodge", date: "2027-02-16"});
+    assert.equal(open.times.nextAvailable, null);
+    assert.ok(open.times.availableCount > 0);
+    const last = await SiteHarness.run(registry, "open_slots", {service: "bath", location: "lodge", date: "2027-02-22"});
+    assert.deepEqual([last.times.days[0].open, last.times.nextAvailable], [false, null]);
+    assert.deepEqual(SiteHarness.snapshot(), before);
+  }
+
+  /**
    * The booking is only on the bookings agent, is hidden without a confirmation handler,
    * and declining from a state where it would succeed changes nothing.
    */
@@ -728,6 +775,7 @@ test("each agent reads through a website tool, within the call budget", Agentifi
 test("quote prices every rule as worked out by hand and changes nothing", AgentifiedSiteTest.testQuotePricesByHand);
 test("open_slots gives today and the catalog, lists free times and changes nothing", AgentifiedSiteTest.testOpenSlotsReadsWithoutChanges);
 test("a weekday in words is worked out from today in open_slots", AgentifiedSiteTest.testDateInWordsBecomesADate);
+test("a closed day leads to the first open day after it, from open_slots", AgentifiedSiteTest.testClosedDayOffersTheNextOpenDay);
 test("the booking needs confirmation, only bookings has it, and a decline changes nothing", AgentifiedSiteTest.testIrreversibleActionNeedsConfirmation);
 test("the booking has its own dialog words", AgentifiedSiteTest.testDialogWordsAreFilledIn);
 test("the page has no template text left", AgentifiedSiteTest.testAssistantSectionIsFilledIn);

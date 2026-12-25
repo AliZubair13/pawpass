@@ -739,8 +739,38 @@ export class SiteStore {
       location: { id: place.id, name: place.name, address: place.address },
       days: list,
       availableCount: availableCount,
+      nextAvailable: availableCount === 0 ? this.nextAvailableDay(today, list.at(-1).date, service, location) : null,
     };
     return result;
+  }
+
+  /**
+   * Find the first bookable day after a date with a free start time for a service at a
+   * location, for when the days asked for have none.
+   *
+   * :param today: Today's date.
+   * :param after: The last day already listed.
+   * :param service: The service id.
+   * :param location: The location id.
+   * :return: {date, label, hours, available: [{time, timeLabel, endLabel}]}, or null when
+   *   no day up to the end of the bookable range has one.
+   */
+  nextAvailableDay(today, after, service, location) {
+    const { earliest, latest } = SiteStore.bookableRange(today);
+    let day = after < earliest ? earliest : SiteStore.addDays(after, 1);
+    for (; day <= latest; day = SiteStore.addDays(day, 1)) {
+      const slots = this.openSlots({ today: today, date: day, service: service, location: location });
+      const available = slots.ok ? slots.slots.filter((slot) => slot.available) : [];
+      if (available.length) {
+        return {
+          date: slots.date,
+          label: slots.label,
+          hours: slots.hours?.label ?? null,
+          available: available.map((slot) => ({ time: slot.time, timeLabel: slot.timeLabel, endLabel: slot.endLabel })),
+        };
+      }
+    }
+    return null;
   }
 
   // ---- Booking a groom (irreversible) -------------------------------------------

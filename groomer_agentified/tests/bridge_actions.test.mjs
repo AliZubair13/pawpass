@@ -288,6 +288,17 @@ class BridgeActionsTest {
     const all = store.openSlots({today, date: "2026-12-26", service: "bath", location: "salon"}).slots;
     assert.deepEqual(listing.times.days[0].available.map((slot) => slot.time), all.filter((slot) => slot.available).map((slot) => slot.time));
     assert.equal(store.publicSlots({today, service: "bath", location: "salon", days: 0}).field, "days");
+    // An open day with every time booked: nextAvailable is the next day with a free time.
+    const booked = new SiteStore({seed: 11});
+    const day = "2027-02-16";
+    for (const slot of booked.publicSlots({today, service: "bath", location: "lodge", date: day}).times.days[0].available) {
+      const receipt = booked.bookGroom({today, slotId: `${day}T${slot.time}`, service: "bath", weightLb: 30, coat: "short", location: "lodge", dogName: "Pip"});
+      assert.equal(receipt.ok, true, receipt.reason);
+    }
+    const listed = booked.publicSlots({today, service: "bath", location: "lodge", date: day});
+    assert.deepEqual([listed.times.days[0].open, listed.times.availableCount], [true, 0]);
+    assert.equal(listed.times.nextAvailable.label, "Wed, Feb 17, 2027");
+    assert.ok(listed.times.nextAvailable.available.length > 0);
     assert.equal(SiteStore.dateOf(new Date(2027, 0, 5, 23, 59)), "2027-01-05");
   }
 }
