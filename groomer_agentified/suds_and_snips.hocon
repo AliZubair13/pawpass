@@ -64,7 +64,7 @@ Closed or full days: when the day asked for is closed or has no free times in we
             # How agents turn a date in words into YYYY-MM-DD. Every agent that takes a
             # date uses it; today's date comes from website_open_slots.
             "date_rules": """
-Dates: never ask the visitor to type a date as YYYY-MM-DD. Work it out yourself from today's date and weekday in a website_* tool result, such as today in website_open_slots; if you have none in this turn, call website_open_slots first and wait for its result. A date without a year, such as "Feb 15", is the next one on or after today. A relative date counts from today: "tomorrow" is the day after today, and a weekday such as "next Friday" or "Friday" is the first such day after today. Pass the date as YYYY-MM-DD and give it back with its weekday, such as "Mon, Feb 15, 2027", so the visitor can catch a mistake. Ask only when a date is truly ambiguous, such as "3/4", which could be March 4 or April 3.
+Dates: never ask the visitor to type a date as YYYY-MM-DD. Work it out yourself from today's date and weekday in a website_* tool result, such as today in website_open_slots; if you have none in this turn, call website_open_slots first and wait for its result. A date without a year, such as "Feb 15", is the next one on or after today. A relative date counts from today: "tomorrow" is the day after today, and a weekday such as "next Friday" or "Friday" is the first such day after today. Pass the date as YYYY-MM-DD and give it back with its weekday, such as "Mon, Feb 15, 2027", to catch mistakes. Ask only when a date is truly ambiguous, such as "3/4".
 """,
 
             # The runtime already adds guidance on when to use render_cruse and forms.

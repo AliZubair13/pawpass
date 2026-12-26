@@ -603,6 +603,60 @@ export class SiteStore {
   }
 
   /**
+   * Read a start time written as "HH:MM" on a 24-hour clock, or as a label such as
+   * "9:00 AM", the form timeLabel() gives.
+   *
+   * :param value: The time.
+   * :return: "HH:MM", or null when it is not a time.
+   */
+  static parseTime(value) {
+    const text = typeof value === "string" ? value.trim() : "";
+    const clock = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(text);
+    if (clock) {
+      return `${clock[1].padStart(2, "0")}:${clock[2]}`;
+    }
+    const label = /^(0?[1-9]|1[0-2]):([0-5]\d)\s*([AaPp])\.?\s*[Mm]\.?$/.exec(text);
+    if (!label) {
+      return null;
+    }
+    const hours = (Number(label[1]) % 12) + (label[3].toUpperCase() === "P" ? 12 : 0);
+    return `${String(hours).padStart(2, "0")}:${label[2]}`;
+  }
+
+  /**
+   * Work out which slot a request means: from its slotId, or from a date and start time,
+   * with the same rule as slot() ("YYYY-MM-DD" + "T" + "HH:MM"). When both are given they
+   * must name the same slot. This only names the slot; checkSlot() checks it is free.
+   *
+   * :param input.slotId: A slot id such as "2026-12-28T09:00", or nothing.
+   * :param input.date: The day, YYYY-MM-DD, or nothing.
+   * :param input.time: The start time, "HH:MM" or a label such as "9:00 AM", or nothing.
+   * :return: {ok: true, slotId}, or a refusal.
+   */
+  static slotIdFor(input) {
+    const { slotId, date, time } = input ?? {};
+    const given = (value) => value !== undefined && value !== null && value !== "";
+    if (!given(date) && !given(time)) {
+      if (!given(slotId)) {
+        return SiteStore.refusal("Choose an appointment time.", "slotId");
+      }
+      return { ok: true, slotId: slotId };
+    }
+    if (!SiteStore.isDate(date)) {
+      return SiteStore.refusal("The appointment date must be a real date written as YYYY-MM-DD.", "date");
+    }
+    const start = SiteStore.parseTime(time);
+    if (start === null) {
+      return SiteStore.refusal("The appointment time must be a time such as 09:00 or 9:00 AM.", "time");
+    }
+    const fromDateAndTime = `${date}T${start}`;
+    if (given(slotId) && slotId !== fromDateAndTime) {
+      return SiteStore.refusal(`The slotId ${slotId} is not ${SiteStore.dateLabel(date)} at ${SiteStore.timeLabel(start)}. Give one time.`, "slotId");
+    }
+    return { ok: true, slotId: fromDateAndTime };
+  }
+
+  /**
    * Check a slot id against today, the hours and the bookings.
    *
    * :param slotId: A slot id such as "2026-12-21T09:30".

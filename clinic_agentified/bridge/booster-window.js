@@ -1,8 +1,9 @@
 // reserve_booster through the bridge: a write Riverside Animal Clinic shares with Hudson
 // Paws Lodge. bridge-actions.js registers it. Its name differs from the page's own
 // book_booster, so the desk can list it and make a partner's booking with no hop to
-// appointments, while on the clinic's page only appointments can book. The lodge's assistant passes only the slot
-// and the vaccine. The owner types the pet ID and last name in the clinic's window
+// appointments, while on the clinic's page only appointments can book. The lodge's
+// assistant passes only the slot (its date and time, its slotId, or both) and the
+// vaccine. The owner types the pet ID and last name in the clinic's window
 // (clinic-window.js), and the lodge's chat gets back the reference, the slot's date and
 // time, and the vaccine.
 import { SiteStore } from "../js/site-store.js";
@@ -25,7 +26,7 @@ export class BoosterWindow {
   static definition() {
     return {
       name: "reserve_booster",
-      description: "Book one booster appointment at the clinic for another site's visitor. Use the free slotId the request gives; if it gives none, first call website_open_slots in the same turn and use a free slotId from its result. Pass only the slot and the vaccine. A window opens on the clinic's site, where the owner checks it and types the pet ID and last name, so never ask for them or repeat them. It returns once the owner confirms or cancels there: the reference, date and time, and vaccine, or ok false with the site's reason.",
+      description: "Book one booster appointment at the clinic for another site's visitor. Pass the date and time the request gives (the time as HH:MM or as listed, such as 9:00 AM), or its slotId, or both: they must name the same slot. If it gives no time, first call website_open_slots in the same turn and use a free one from its result. Pass only the slot and the vaccine. A window opens on the clinic's site, where the owner checks it and types the pet ID and last name, so never ask for them or repeat them. It returns once the owner confirms or cancels there: the reference, date and time, and vaccine, or ok false with the site's reason.",
       effect: "irreversible",
       availability: "bridge",
       callerOrigins: ClinicWindow.CALLERS,
@@ -33,12 +34,22 @@ export class BoosterWindow {
       inputSchema: {
         type: "object",
         additionalProperties: false,
-        required: ["slotId", "vaccine"],
+        required: ["vaccine"],
         properties: {
+          date: {
+            type: "string",
+            format: "date",
+            description: "The day of the picked time, YYYY-MM-DD.",
+          },
+          time: {
+            type: "string",
+            maxLength: 8,
+            description: "The picked start time, HH:MM on a 24-hour clock or as listed, such as 9:00 AM.",
+          },
           slotId: {
             type: "string",
             maxLength: 20,
-            description: "A free slotId from website_open_slots, such as 2026-12-28T10:00.",
+            description: "Optional: the picked slotId, such as 2026-12-28T09:00, if the request gives one.",
           },
           vaccine: {
             type: "string",
@@ -54,18 +65,24 @@ export class BoosterWindow {
   /**
    * Check the slot and vaccine with the store's rules, then ask the owner in the window.
    *
-   * :param args: {slotId, vaccine}.
+   * :param args: {date, time, slotId, vaccine}: a date and time, a slotId, or both.
    * :param context: The bridge's call details, with the calling site's origin.
    * :return: A refusal now, or a promise of the result or the owner's cancel.
    */
   static start(args, context) {
+    // A date and time, a slotId, or both, turned into one slotId by the store's own rule.
+    const named = SiteStore.slotIdFor(args);
+    if (!named.ok) {
+      return named;
+    }
+    const request = { slotId: named.slotId, vaccine: args.vaccine };
     const store = new SiteStore({ seed: Date.now() % 2147483647 });
     const today = ClinicWindow.today();
-    const check = store.checkBoosterRequest({ today: today, slotId: args.slotId, vaccines: [args.vaccine] });
+    const check = store.checkBoosterRequest({ today: today, slotId: request.slotId, vaccines: [request.vaccine] });
     if (!check.ok) {
       return check;
     }
-    return ClinicWindow.open(BoosterWindow.spec(store, args, check, today), context);
+    return ClinicWindow.open(BoosterWindow.spec(store, request, check, today), context);
   }
 
   /**

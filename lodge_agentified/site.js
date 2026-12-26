@@ -85,9 +85,11 @@ export class AssistantMount {
   /**
    * The runtime's own label for a turn's choices or form in its chat history, such as
    * "CRUSE presentation turn: s8485". A model can copy it into an answer, from that
-   * history or from a partner's answer. It is never for the visitor.
+   * history or from a partner's answer. It is never for the visitor. Only the label and
+   * a span id such as "s8485" (the runtime's trace ids) match, so a date, time or slotId
+   * written after it stays.
    */
-  static INTERNAL_LABEL = /CRUSE presentation turn:(?:[^\S\r\n]*[\w.-]*\d[\w.-]*)?[^\S\r\n]*/gi;
+  static INTERNAL_LABEL = /CRUSE presentation turn:(?:[^\S\r\n]*s\d+\b)?[^\S\r\n]*/gi;
 
   /**
    * Remove the runtime's internal labels from an answer, with the lines they leave empty.

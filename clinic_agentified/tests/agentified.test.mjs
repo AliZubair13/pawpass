@@ -212,7 +212,7 @@ class AgentifiedSiteTest {
     // reserve_booster is only on the bridge, for another site's visitor.
     assert.deepEqual(front.tools, ["website_open_slots", "website_check_vaccines", "website_share_vaccine_status", "website_reserve_booster", "appointments"]);
     assert.ok(front.instructions.includes("When you have website_reserve_booster, another site asks. Do exactly what its request asks, one job, nothing more."));
-    assert.ok(front.instructions.includes("A booking: website_reserve_booster yourself, never appointments, with the slotId given."));
+    assert.ok(front.instructions.includes("A booking: website_reserve_booster yourself, never appointments, with the date and time given, and its slotId if given."));
     assert.deepEqual(loaded.network.getAgentSpec("appointments").tools, ["website_open_slots", "website_book_booster"]);
     assert.equal(loaded.config.llm_config.model_name, "alibaba/qwen3.8-flash");
   }
@@ -788,10 +788,10 @@ class AgentifiedSiteTest {
     assert.deepEqual(deskTools, ["appointments", "website_open_slots", "website_reserve_booster", "website_share_vaccine_status"]);
     const appointments = model.calls[2];
     assert.ok(appointments.messages[0].content.includes("never ask for them or repeat them, even if the request contains them."));
-    // The shared reserve_booster takes only a slot and a vaccine, so the pet details
-    // cannot be passed to it either. appointments gets no booking as a partner.
+    // The shared reserve_booster takes only a slot (date and time, or slotId) and a
+    // vaccine, so the pet details cannot be passed to it either. appointments gets no booking as a partner.
     const book = desk.tools.find((tool) => tool.function.name === "website_reserve_booster");
-    assert.deepEqual(Object.keys(book.function.parameters.properties).sort(), ["slotId", "vaccine"]);
+    assert.deepEqual(Object.keys(book.function.parameters.properties).sort(), ["date", "slotId", "time", "vaccine"]);
     assert.equal(book.function.parameters.additionalProperties, false);
     assert.deepEqual(appointments.tools.map((tool) => tool.function.name).filter((name) => name !== "render_cruse"), ["website_open_slots"]);
     for (const secret of secrets) {
@@ -822,7 +822,7 @@ class AgentifiedSiteTest {
     assert.equal(booked.status, "succeeded");
     assert.equal(booked.result.ok, false);
     assert.match(booked.result.reason, /\S/);
-    assert.ok(model.calls[0].tools.find((tool) => tool.function.name === "website_reserve_booster").function.description.startsWith("Book one booster appointment at the clinic for another site's visitor. Use the free slotId the request gives"));
+    assert.ok(model.calls[0].tools.find((tool) => tool.function.name === "website_reserve_booster").function.description.startsWith("Book one booster appointment at the clinic for another site's visitor. Pass the date and time the request gives"));
     // On the page: the desk has no booking, appointments has the page's own.
     const registry = await SiteHarness.registry();
     const page = SiteHarness.context(loaded, registry, new ScriptedModel([]), SiteHarness.approve);
@@ -831,6 +831,45 @@ class AgentifiedSiteTest {
     const clerk = SiteHarness.context(loaded, registry, new ScriptedModel([]), SiteHarness.approve, "appointments");
     assert.ok(await SiteHarness.tool(loaded, clerk, "book_booster", "appointments"));
     assert.equal(await SiteHarness.tool(loaded, clerk, "reserve_booster", "appointments"), undefined);
+  }
+
+  /**
+   * The lodge's booking gives the time the visitor picked as a date and a time label, with
+   * no slotId. As a partner, the desk passes them to reserve_booster as they are, and the
+   * store's rule turns them into the slot: two model calls, no hop, and no question back
+   * about a slot ID. The window's result is a stand-in for the owner confirming there.
+   */
+  static async testPartnerBookingByDateAndTime() {
+    const loaded = await SiteHarness.load();
+    const shared = new ActionRegistry();
+    const calls = [];
+    await registerBridgeActions({
+      register: (definition) => shared.register(SiteHarness.scope(), definition.name !== "reserve_booster" ? definition : {
+        ...definition,
+        execute: async (args) => {
+          calls.push(args);
+          const named = SiteStore.slotIdFor(args);
+          if (!named.ok) {
+            return named;
+          }
+          const [date, time] = named.slotId.split("T");
+          return {ok: true, reference: "RAC-7QK2MD", date: {date: date, label: SiteStore.dateLabel(date)}, time: {time: time, label: SiteStore.timeLabel(time)}};
+        },
+      }),
+    });
+    const model = new ScriptedModel([
+      {tool: "website_reserve_booster", arguments: {date: "2026-12-28", time: "9:00 AM", vaccine: "bordetella"}},
+      {text: "Booked: Bordetella booster on Mon, Dec 28, 2026 at 9:00 AM, reference RAC-7QK2MD."},
+    ]);
+    const ctx = SiteHarness.context(loaded, shared, model, undefined);
+    ctx.isTop = false;
+    const result = await runAgent(ctx, ctx.frontMan, "Reserve the Bordetella booster on 2026-12-28 at 9:00 AM (Mon, Dec 28, 2026 at 9:00 AM). The visitor picked it and agreed.", null, []);
+    assert.ok(model.calls[0].messages[0].content.includes("A booking: website_reserve_booster yourself, never appointments, with the date and time given, and its slotId if given."));
+    assert.equal(model.calls.length, 2);
+    assert.deepEqual(calls, [{date: "2026-12-28", time: "9:00 AM", vaccine: "bordetella"}]);
+    assert.equal(model.toolResults(1)[0].result.time.time, "09:00");
+    assert.ok(result.text.includes("RAC-7QK2MD"));
+    assert.doesNotMatch(result.text, /slot ?id/i);
   }
 
   /**
@@ -943,7 +982,7 @@ class AgentifiedSiteTest {
     const ctx = SiteHarness.context(loaded, shared, model, undefined);
     ctx.isTop = false;
     const result = await runAgent(ctx, ctx.frontMan, `List free Bordetella booster times after ${today} and on or before ${before}.`, null, []);
-    assert.ok(model.calls[0].messages[0].content.includes("Booster times: call website_open_slots with limit 6 and the request's dates as fromDate and before, then answer with a numbered list of those slots, each with its slotId, date and time. Never sum them up as a range."));
+    assert.ok(model.calls[0].messages[0].content.includes("Booster times: call website_open_slots with limit 6 and the request's dates as fromDate and before, then answer with a numbered list: each slot's date, time and slotId. Never a range."));
     assert.equal(model.calls.length, 2);
     const [read] = model.toolResults(1);
     assert.equal(read.status, "succeeded");
@@ -1059,6 +1098,7 @@ test("a pet ID or name in a partner's request is ignored and not passed on", Age
 test("as a partner the desk books with reserve_booster itself; on the page only appointments books", AgentifiedSiteTest.testPartnerBookingTakesNoHop);
 test("a partner's vaccine check is one job: share_vaccine_status first, answered from its result", AgentifiedSiteTest.testVaccineCheckIsOneJob);
 test("open_slots with limit or before lists only the earliest free slots, and changes nothing", AgentifiedSiteTest.testOpenSlotsShortList);
+test("a partner's booking by date and time goes to reserve_booster as given", AgentifiedSiteTest.testPartnerBookingByDateAndTime);
 test("a partner's request for booster times gets a numbered list of slotIds", AgentifiedSiteTest.testPartnerBoosterTimesAreListed);
 // This one changes the page for good, so it runs last.
 test("an approved booking stores the same record as the page's form", AgentifiedSiteTest.testApprovedIrreversibleCall);

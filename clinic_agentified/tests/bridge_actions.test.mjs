@@ -155,7 +155,7 @@ class BridgeActionsTest {
       assert.ok(manifest.actions.agentTools.includes(name));
     }
     assert.deepEqual(Object.keys(shared.get("share_vaccine_status").inputSchema.properties), ["vaccines", "validThrough"]);
-    assert.deepEqual(Object.keys(shared.get("reserve_booster").inputSchema.properties), ["slotId", "vaccine"]);
+    assert.deepEqual(Object.keys(shared.get("reserve_booster").inputSchema.properties), ["date", "time", "slotId", "vaccine"]);
     for (const file of ["bridge-actions.js", "clinic-window.js", "vaccine-status-window.js", "booster-window.js"]) {
       const source = await readFile(new URL(`../bridge/${file}`, import.meta.url), "utf8");
       const imports = source.split("\n").filter((line) => line.startsWith("import "));
@@ -334,6 +334,89 @@ class BridgeActionsTest {
   }
 
   /**
+   * reserve_booster takes the picked date and time instead of a slotId, like the
+   * groomer's book_groom, with the time as HH:MM or as listed ("9:00 AM"). The store's
+   * own rule turns them into the slotId, so each form opens the same window. A slotId
+   * given with them must name the same slot; anything else is refused before a window.
+   */
+  static async testBoosterTakesADateAndTime() {
+    const write = (await BridgeActionsTest.shared()).get("reserve_booster");
+    assert.deepEqual(write.inputSchema.required, ["vaccine"]);
+    const [slot, other] = BridgeActionsTest.freshFreeSlots();
+    const time = slot.slotId.slice(11);
+    const label = SiteStore.timeLabel(time);
+    const when = `${SiteStore.dateLabel(slot.date)} at ${label}`;
+    for (const args of [
+      {slotId: slot.slotId},
+      {date: slot.date, time: time},
+      {date: slot.date, time: label},
+      {date: slot.date, time: label, slotId: slot.slotId},
+    ]) {
+      const { result, page } = BridgeActionsTest.openWindow(write, {...args, vaccine: "bordetella"});
+      assert.ok(result instanceof Promise, `${JSON.stringify(args)}: ${JSON.stringify(result)}`);
+      assert.ok(BridgeActionsTest.text(page.body).includes(when), JSON.stringify(args));
+      const cancel = BridgeActionsTest.find(page.body, "button").find((button) => button.textContent === "Cancel");
+      globalThis.document = page;
+      try {
+        cancel.dispatch("click");
+      } finally {
+        globalThis.document = BridgeActionsTest.pageDocument;
+      }
+      assert.equal((await result).ok, false);
+    }
+    const refused = [
+      [{date: slot.date, time: time, slotId: other.slotId}, "slotId"],
+      [{date: slot.date}, "time"],
+      [{date: slot.date, time: "morning"}, "time"],
+      [{time: time}, "date"],
+      [{}, "slotId"],
+    ];
+    for (const [args, field] of refused) {
+      const { result, page } = BridgeActionsTest.openWindow(write, {...args, vaccine: "bordetella"});
+      assert.deepEqual([result.ok, result.field], [false, field], JSON.stringify(args));
+      assert.equal(page.body.children.length, 0, `A window opened for ${JSON.stringify(args)}.`);
+    }
+    assert.equal(SiteStore.slotIdFor({date: slot.date, time: time, slotId: other.slotId}).reason,
+      `The slotId ${other.slotId} is not ${when}. Give one time.`);
+    // Booked from the date and time label, the chat gets that slot.
+    const { result, page } = BridgeActionsTest.openWindow(write, {date: slot.date, time: label, vaccine: "bordetella"});
+    globalThis.document = page;
+    try {
+      BridgeActionsTest.submit(page, "luna-1107", "chen");
+    } finally {
+      globalThis.document = BridgeActionsTest.pageDocument;
+    }
+    const booked = await result;
+    assert.equal(`${booked.date.date}T${booked.time.time}`, slot.slotId);
+    assert.equal(booked.time.label, label);
+  }
+
+  /**
+   * The store's rule for a slot named by date and time: 24-hour and labelled times give
+   * the slot() id, and a refusal changes nothing.
+   */
+  static testSlotIdForDateAndTime() {
+    const cases = [
+      [{date: "2026-12-28", time: "09:00"}, "2026-12-28T09:00"],
+      [{date: "2026-12-28", time: "9:00"}, "2026-12-28T09:00"],
+      [{date: "2026-12-28", time: "9:00 AM"}, "2026-12-28T09:00"],
+      [{date: "2026-12-28", time: "12:30 PM"}, "2026-12-28T12:30"],
+      [{date: "2026-12-28", time: "2:15 pm"}, "2026-12-28T14:15"],
+      [{date: "2026-12-28", time: "9:00 AM", slotId: "2026-12-28T09:00"}, "2026-12-28T09:00"],
+      [{slotId: "2026-12-28T09:00"}, "2026-12-28T09:00"],
+    ];
+    for (const [input, slotId] of cases) {
+      assert.deepEqual(SiteStore.slotIdFor(input), {ok: true, slotId: slotId}, JSON.stringify(input));
+      assert.equal(new SiteStore().slot(input.date || "2026-12-28", slotId.slice(11)).slotId, slotId);
+    }
+    for (const time of ["13:00 PM", "25:00", "9", "nine", ""]) {
+      const refusal = SiteStore.slotIdFor({date: "2026-12-28", time: time});
+      assert.deepEqual([refusal.ok, refusal.field], [false, "time"], time);
+    }
+    assert.equal(SiteStore.slotIdFor({date: "Dec 28", time: "09:00"}).field, "date");
+  }
+
+  /**
    * The store additions in the copy: a RAC-CHK- reference never repeats a booking's, and
    * checkBoosterRequest agrees with checkBooking on the slot, vaccines and total.
    */
@@ -363,4 +446,6 @@ test("share_vaccine_status shares only status, expiry and a reference", BridgeAc
 test("share_vaccine_status cancelled in the window shares nothing", BridgeActionsTest.testStatusCancel);
 test("reserve_booster through the bridge refuses a bad slot before any window", BridgeActionsTest.testBoosterRefusesBeforeAWindow);
 test("reserve_booster through the bridge books in the clinic's window and returns no pet details", BridgeActionsTest.testBoosterBooksInTheWindow);
+test("reserve_booster takes the picked date and time, and a slotId with them must match", BridgeActionsTest.testBoosterTakesADateAndTime);
+test("the store turns a date and time into the slotId with its own rule", BridgeActionsTest.testSlotIdForDateAndTime);
 test("the store's additions agree with its own checks", BridgeActionsTest.testStoreAdditions);
