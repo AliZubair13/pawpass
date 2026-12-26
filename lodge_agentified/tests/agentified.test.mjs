@@ -423,6 +423,48 @@ class AgentifiedSiteTest {
   }
 
   /**
+   * "Board my 72 lb golden Max, Feb 12 to 16", asked on Fri, Dec 25, 2026: large is full on
+   * Sat, Feb 13 and Sun, Feb 14, 2027. The front agent is told to check rooms before
+   * writing the draft, so it reads today, calls website_check_availability for a large
+   * room on 2027-02-12 to 2027-02-16, gets a refusal naming Sat, Feb 13, 2027, and says
+   * so, with no update_draft call. The model is scripted, so this checks what the agent
+   * is told and what the site gives back, and that the draft stays as it was.
+   */
+  static async testFullNightIsNamedBeforeTheDraft() {
+    const loaded = await SiteHarness.load();
+    const registry = await SiteHarness.registry();
+    const before = SiteHarness.snapshot();
+    const model = new ScriptedModel([
+      {tool: "website_get_lodge_info", arguments: {}},
+      {tool: "website_check_availability", arguments: {checkIn: "2027-02-12", checkOut: "2027-02-16", size: "large"}},
+      {text: "Sorry, there is no large room free on the night of Sat, Feb 13, 2027 (Sun, Feb 14 is full too), and Max at 72 lb needs a large room. Would other dates work? I can check them."},
+    ]);
+    const ctx = SiteHarness.context(loaded, registry, model, SiteHarness.approve);
+    const result = await runAgent(ctx, "front_desk", "Board my 72 lb golden Max, Feb 12 to 16", null, []);
+    const system = model.calls[0].messages[0].content;
+    assert.ok(system.includes("Before writing dates or dogs, call website_check_availability for them and each dog's size. If a night is full, name it, offer only what results show (other dates, or a size the dog's weight fits) and write nothing until they pick."));
+    const update = model.calls[0].tools.find((tool) => tool.function.name === "website_update_draft");
+    assert.ok(update.function.description.includes("Before writing dates or dogs, check rooms with website_check_availability"));
+    assert.deepEqual(model.toolResults(1)[0].result.today, {date: "2026-12-25", label: "Fri, Dec 25, 2026"});
+    const [, rooms] = model.toolResults(2);
+    assert.equal(rooms.status, "succeeded");
+    assert.deepEqual([rooms.result.ok, rooms.result.field, rooms.result.fullNight.date], [false, "checkIn", "2027-02-13"]);
+    assert.equal(rooms.result.reason, "No large room free on the night of Sat, Feb 13, 2027 (0 left).");
+    assert.deepEqual(rooms.result.nights.map((night) => [night.label, night.roomsLeft]), [
+      ["Fri, Feb 12, 2027", 2], ["Sat, Feb 13, 2027", 0], ["Sun, Feb 14, 2027", 0], ["Mon, Feb 15, 2027", 3],
+    ]);
+    assert.ok(result.text.includes("Sat, Feb 13, 2027"));
+    // Three model calls, two tool calls, and none of them wrote the draft.
+    assert.equal(model.calls.length, 3);
+    // The last call's messages hold every earlier tool call in order.
+    const called = model.calls.at(-1).messages
+      .filter((message) => message.role === "assistant")
+      .flatMap((message) => (message.toolCalls || message.tool_calls || []).map((toolCall) => toolCall.function.name));
+    assert.deepEqual(called, ["website_get_lodge_info", "website_check_availability"]);
+    assert.deepEqual(SiteHarness.snapshot(), before);
+  }
+
+  /**
    * "Board my 72 lb golden Max" with no vaccine dates: the front agent is told never to
    * ask for vaccine dates or put them in a form, and to offer the clinic instead. It
    * writes the draft without vaccines, offers the clinic, and once the visitor agrees,
@@ -452,7 +494,7 @@ class AgentifiedSiteTest {
     assert.ok(system.includes("Vaccine dates unknown: never ask for them or put them in a form. Offer the clinic"));
     assert.ok(system.includes(offer));
     assert.ok(system.includes("Ask expiry dates only if they decline the clinic or its check fails."));
-    assert.ok(system.includes("Ask the name to hold under just before the hold"));
+    assert.ok(system.includes("Ask the hold name just before the hold"));
     assert.ok(system.includes("only when booking a bath on a held stay"));
     // The draft takes a dog with no vaccine dates, so nothing needs asking first.
     const [, update] = model.toolResults(2);
@@ -956,6 +998,7 @@ test("check_availability names a full night and changes nothing", AgentifiedSite
 test("quote_stay prices every rule as worked out by hand and changes nothing", AgentifiedSiteTest.testQuoteStayPricesByHand);
 test("update_draft changes the draft and form in one step, and a refusal changes nothing", AgentifiedSiteTest.testUpdateDraftChangesTheDraft);
 test("\"Feb 12 to 16\" becomes 2027-02-12 to 2027-02-16 from today in get_lodge_info", AgentifiedSiteTest.testDatesInWordsBecomeDates);
+test("a full night is named from check_availability before any update_draft", AgentifiedSiteTest.testFullNightIsNamedBeforeTheDraft);
 test("unknown vaccines lead to the clinic through care_coordinator, not to a form with date fields", AgentifiedSiteTest.testUnknownVaccinesGoToTheClinic);
 test("a hold is refused while a vaccine fails with no pending booster", AgentifiedSiteTest.testHoldRefusedWhileAVaccineFails);
 test("the hold needs confirmation, only booking_clerk has it, and a decline changes nothing", AgentifiedSiteTest.testIrreversibleActionNeedsConfirmation);

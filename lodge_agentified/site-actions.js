@@ -203,7 +203,7 @@ class SiteActions {
     });
     return {
       name: "update_draft",
-      description: "Fill in or change the draft booking on the page: any of the stay dates, the name the stay is held under, and the dogs. Call it only when the visitor asks to book or change the booking, or to record what the clinic reported for them. Dogs replace the whole list, so send every dog with all its details, from the draft in website_get_lodge_info plus the change. Record vaccine expiry dates from the certificate or the clinic, and a pending booster only from a clinic booking the owner confirmed. The page checks everything and changes nothing when it refuses. Returns the draft with its new version.",
+      description: "Fill in or change the draft booking on the page: any of the stay dates, the name the stay is held under, and the dogs. Call it only when the visitor asks to book or change the booking, or to record what the clinic reported for them. Before writing dates or dogs, check rooms with website_check_availability: if a night is full, write nothing until the visitor picks other dates. Dogs replace the whole list, so send every dog with all its details, from the draft in website_get_lodge_info plus the change. Record vaccine expiry dates from the certificate or the clinic, and a pending booster only from a clinic booking the owner confirmed. The page checks everything and changes nothing when it refuses. Returns the draft with its new version.",
       effect: "write",
       inputSchema: {
         type: "object",

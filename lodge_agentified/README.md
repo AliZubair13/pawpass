@@ -51,6 +51,7 @@ Shared rules in `commondefs.replacement_strings`:
 - `partner_rules` is the skill's template text, on `care_coordinator`.
 
 How the assistant asks:
+- Before it starts or changes a draft's dates or dogs, it checks rooms with `check_availability`. If a night is full, it names that night and offers only what the data supports: other dates, or another room size if the dog's weight fits it. The size comes from the weight, so a 72 lb dog can only take a large room. It writes nothing until the visitor picks. `quote_stay` does not check rooms, so it cannot find a full night.
 - It does not ask for vaccine dates, and never puts vaccine date fields in a chat form. It offers "I can check Max's vaccines with Riverside Animal Clinic. A window from the clinic will ask you for his pet ID." It asks for the dates only if the visitor declines the clinic or the check fails.
 - It asks for the coat only when booking the bath.
 - It asks for the name to hold the stay under only just before the hold.
