@@ -208,8 +208,10 @@ class AgentifiedSiteTest {
     assert.ok(!front.instructions.includes("Partner tools ask another site's assistant"), "The clinic calls no partner site.");
     assert.equal(loaded.manifest.peer_policy.mode, "closed");
     assert.deepEqual(loaded.manifest.allowed_peers, []);
-    // Only the appointments agent can book; the front agent hands over to it.
-    assert.deepEqual(front.tools, ["website_open_slots", "website_check_vaccines", "website_share_vaccine_status", "appointments"]);
+    // On the page only the appointments agent can book; the front agent hands over to it.
+    // reserve_booster is only on the bridge, for another site's visitor.
+    assert.deepEqual(front.tools, ["website_open_slots", "website_check_vaccines", "website_share_vaccine_status", "website_reserve_booster", "appointments"]);
+    assert.ok(front.instructions.includes("When you have website_reserve_booster, another site asks: book with it yourself, never through appointments."));
     assert.deepEqual(loaded.network.getAgentSpec("appointments").tools, ["website_open_slots", "website_book_booster"]);
     assert.equal(loaded.config.llm_config.model_name, "alibaba/qwen3.8-flash");
   }
@@ -782,18 +784,52 @@ class AgentifiedSiteTest {
     // As a partner the desk has no check_vaccines, which is how it knows the request is
     // from another site.
     const deskTools = desk.tools.map((tool) => tool.function.name).filter((name) => name !== "render_cruse").sort();
-    assert.deepEqual(deskTools, ["appointments", "website_open_slots", "website_share_vaccine_status"]);
+    assert.deepEqual(deskTools, ["appointments", "website_open_slots", "website_reserve_booster", "website_share_vaccine_status"]);
     const appointments = model.calls[2];
     assert.ok(appointments.messages[0].content.includes("never ask for them or repeat them, even if the request contains them."));
-    // The shared book_booster takes only a slot and a vaccine, so the pet details cannot
-    // be passed to it either.
-    const book = appointments.tools.find((tool) => tool.function.name === "website_book_booster");
+    // The shared reserve_booster takes only a slot and a vaccine, so the pet details
+    // cannot be passed to it either. appointments gets no booking as a partner.
+    const book = desk.tools.find((tool) => tool.function.name === "website_reserve_booster");
     assert.deepEqual(Object.keys(book.function.parameters.properties).sort(), ["slotId", "vaccine"]);
     assert.equal(book.function.parameters.additionalProperties, false);
+    assert.deepEqual(appointments.tools.map((tool) => tool.function.name).filter((name) => name !== "render_cruse"), ["website_open_slots"]);
     for (const secret of secrets) {
       assert.ok(!JSON.stringify(appointments.messages).includes(secret), `appointments was sent "${secret}".`);
       assert.ok(!result.text.includes(secret), `The answer to the lodge repeats "${secret}".`);
     }
+  }
+
+  /**
+   * As a partner, the desk books with reserve_booster itself, with the slotId the
+   * lodge's request gives: two model calls and no hop to appointments. On the clinic's
+   * own page the desk has no reserve_booster, and only appointments can book. A slot the
+   * clinic refuses is refused before any window opens.
+   */
+  static async testPartnerBookingTakesNoHop() {
+    const loaded = await SiteHarness.load();
+    const shared = new ActionRegistry();
+    await registerBridgeActions({register: shared.register.bind(shared, SiteHarness.scope())});
+    const model = new ScriptedModel([
+      {tool: "website_reserve_booster", arguments: {slotId: "tomorrow at ten", vaccine: "bordetella"}},
+      {text: "The clinic could not book that time."},
+    ]);
+    const ctx = SiteHarness.context(loaded, shared, model, undefined);
+    ctx.isTop = false;
+    await runAgent(ctx, ctx.frontMan, "Book a Bordetella booster at slot tomorrow at ten.", null, []);
+    assert.equal(model.calls.length, 2, "The desk handed the booking to another agent.");
+    const [booked] = model.toolResults(1);
+    assert.equal(booked.status, "succeeded");
+    assert.equal(booked.result.ok, false);
+    assert.match(booked.result.reason, /\S/);
+    assert.ok(model.calls[0].tools.find((tool) => tool.function.name === "website_reserve_booster").function.description.startsWith("Book one booster appointment at the clinic for another site's visitor. Use the free slotId the request gives"));
+    // On the page: the desk has no booking, appointments has the page's own.
+    const registry = await SiteHarness.registry();
+    const page = SiteHarness.context(loaded, registry, new ScriptedModel([]), SiteHarness.approve);
+    assert.equal(await SiteHarness.tool(loaded, page, "reserve_booster"), undefined);
+    assert.equal(await SiteHarness.tool(loaded, page, "book_booster"), undefined);
+    const clerk = SiteHarness.context(loaded, registry, new ScriptedModel([]), SiteHarness.approve, "appointments");
+    assert.ok(await SiteHarness.tool(loaded, clerk, "book_booster", "appointments"));
+    assert.equal(await SiteHarness.tool(loaded, clerk, "reserve_booster", "appointments"), undefined);
   }
 
   /**
@@ -897,6 +933,7 @@ test("other chat forms with several actions get the runtime's dialog", Agentifie
 test("the consent card gets focus, and focus then returns to the chat", AgentifiedSiteTest.testConsentFocusesTheCardThenTheChat);
 test("a visitor typing in the page's form keeps focus when a consent card appears", AgentifiedSiteTest.testConsentLeavesFocusInThePage);
 test("a pet ID or name in a partner's request is ignored and not passed on", AgentifiedSiteTest.testPartnerRequestPetIdIsIgnored);
+test("as a partner the desk books with reserve_booster itself; on the page only appointments books", AgentifiedSiteTest.testPartnerBookingTakesNoHop);
 // This one changes the page for good, so it runs last.
 test("an approved booking stores the same record as the page's form", AgentifiedSiteTest.testApprovedIrreversibleCall);
 test("the chat asks for a key only when the site needs one from the visitor", AgentifiedSiteTest.testNeedsKey);

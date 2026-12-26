@@ -41,8 +41,8 @@ The network is `riverside_clinic`, with the model `alibaba/qwen3.8-flash` (the d
 
 | Agent | Role | Tools |
 | --- | --- | --- |
-| `riverside_clinic_desk` | Front agent. It reads, explains and answers callers from other sites. | `website_open_slots`, `website_check_vaccines`, `website_share_vaccine_status`, `appointments` |
-| `appointments` | Holds the booking, which cannot be undone. It cannot see the chat. | `website_open_slots`, `website_book_booster` |
+| `riverside_clinic_desk` | Front agent. It reads, explains and answers callers from other sites, and books for them itself with `reserve_booster`. | `website_open_slots`, `website_check_vaccines`, `website_share_vaccine_status`, `website_reserve_booster`, `appointments` |
+| `appointments` | Holds the page's booking, which cannot be undone. It cannot see the chat. | `website_open_slots`, `website_book_booster` |
 
 Both agents share the `date_rules` string in `commondefs.replacement_strings`. Visitors never type dates as YYYY-MM-DD. The agent works the date out from today's date and weekday, which `open_slots` returns as `today`. A date without a year, such as "Feb 15", is the next one on or after today. "Tomorrow" and weekday names such as "next Friday" count from today. The agent asks only when a date is truly ambiguous, such as "3/4".
 
@@ -66,9 +66,11 @@ The network URL is **`https://pawpass-clinic-wlcs.pages.dev/riverside_clinic`**,
 | --- | --- | --- | --- | --- |
 | `open_slots` | read | `"*"`: every site. It returns only public times and prices, as the owner confirmed. | `fromDate`, `days` | The same as the page's action, from a fresh store |
 | `share_vaccine_status` | irreversible, in the clinic's window | `https://pawpass-lodge-clns.pages.dev`, `http://127.0.0.1:8080` | vaccines and a valid-through date | A reference such as `RAC-CHK-7QK2MD`, and per vaccine, valid and its expiry date |
-| `book_booster` | irreversible, in the clinic's window | the same two | the slot and one vaccine | The reference, the date and time, and the vaccine |
+| `reserve_booster` | irreversible, in the clinic's window | the same two | the slot and one vaccine | The reference, the date and time, and the vaccine |
 
-For both writes, the caller's chat asks the visitor to open the clinic's window. There the owner sees what will happen and types the pet ID and last name. The calling chat never gets the pet ID, the pet's name, breed or weight, or the owner's details. The assistant is told never to ask for them, or repeat them, when another site's assistant asks. If another site's request contains a pet ID or a name anyway, the desk ignores it and does not pass it on to `appointments`, and the window asks the owner. The shared `book_booster` takes only a slot and a vaccine, so those details cannot reach it as arguments either.
+For both writes, the caller's chat asks the visitor to open the clinic's window. There the owner sees what will happen and types the pet ID and last name. The calling chat never gets the pet ID, the pet's name, breed or weight, or the owner's details. The assistant is told never to ask for them, or repeat them, when another site's assistant asks. If another site's request contains a pet ID or a name anyway, the desk ignores it and does not pass it on to `appointments`, and the window asks the owner. The shared `reserve_booster` takes only a slot and a vaccine, so those details cannot reach it as arguments either.
+
+`reserve_booster` has its own name, not the page's `book_booster`, so the desk can list it. When another site calls, the desk books with it directly, using the `slotId` the request gives, with no hop to `appointments`. That saves model calls inside the message's 90 seconds. On the clinic's own page no `reserve_booster` is registered, so the desk has no booking there and only `appointments` can book, as before.
 
 Each window starts a fresh store, like a fresh page. A booster booked on the clinic's page or in another window does not show up in a later window.
 
@@ -98,6 +100,7 @@ The site deploys to Cloudflare Pages as is. `_headers` sends `Access-Control-All
 ## Limits
 
 - The site is static only, with the skill's patched copy of nsdeploy's runtime.
+- **Time per message.** The runtime gives each visitor message 90 seconds of agent time (`engine.js` `runTurn`). It pauses that clock only for the consent card and the page's own confirmation dialog (`engine.js` `askVisitor`). A partner's write window is not one of them: the "Open Riverside Animal Clinic" card in the caller's chat and the time the owner spends typing in the clinic's window count against the 90 seconds. The deadline stops model calls, not the action, so a booking finished in the window after the deadline is made, but the answer carrying its reference is lost. That is why a booster takes two messages and the booking message makes as few model calls as it can. The runtime is the skill's copy and is not edited here; pausing the clock for a partner's window is a fix for the runtime.
 - `read` actions run without showing the visitor first.
 - Other sites get only what the bridge shares. Each partner call runs on the visitor's key and costs more than the consent card's token estimate.
 - The LLM provider must allow CORS.

@@ -16,7 +16,7 @@ import { VaccineStatusWindow } from "./vaccine-status-window.js";
  * - open_slots: free booster times and the clinic's public facts, from a fresh store.
  *   The clinic's owner confirmed it returns only public times and prices, so it is
  *   shared with every site ("*").
- * - share_vaccine_status and book_booster: writes made in the clinic's own window, where
+ * - share_vaccine_status and reserve_booster: writes made in the clinic's own window, where
  *   the owner types the pet ID and last name (vaccine-status-window.js, booster-window.js).
  */
 class BridgeActions {

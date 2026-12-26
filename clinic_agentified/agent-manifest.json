@@ -73,7 +73,8 @@
       "open_slots",
       "check_vaccines",
       "share_vaccine_status",
-      "book_booster"
+      "book_booster",
+      "reserve_booster"
     ]
   }
 }

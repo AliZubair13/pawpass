@@ -142,10 +142,10 @@ class BridgeActionsTest {
     const bridge = JSON.parse(await readFile(new URL("../bridge/agent-manifest.json", import.meta.url), "utf8"));
     assert.equal(bridge.actions.module, "./bridge-actions.js");
     const shared = await BridgeActionsTest.shared();
-    assert.deepEqual([...shared.keys()], ["open_slots", "share_vaccine_status", "book_booster"]);
+    assert.deepEqual([...shared.keys()], ["open_slots", "share_vaccine_status", "reserve_booster"]);
     const read = shared.get("open_slots");
     assert.deepEqual([read.effect, read.availability, read.callerOrigins], ["read", "bridge", ["*"]]);
-    for (const name of ["share_vaccine_status", "book_booster"]) {
+    for (const name of ["share_vaccine_status", "reserve_booster"]) {
       const write = shared.get(name);
       assert.deepEqual([write.effect, write.availability, write.confirmsInWindow], ["irreversible", "bridge", true]);
       assert.deepEqual(write.callerOrigins, BridgeActionsTest.LODGE);
@@ -155,7 +155,7 @@ class BridgeActionsTest {
       assert.ok(manifest.actions.agentTools.includes(name));
     }
     assert.deepEqual(Object.keys(shared.get("share_vaccine_status").inputSchema.properties), ["vaccines", "validThrough"]);
-    assert.deepEqual(Object.keys(shared.get("book_booster").inputSchema.properties), ["slotId", "vaccine"]);
+    assert.deepEqual(Object.keys(shared.get("reserve_booster").inputSchema.properties), ["slotId", "vaccine"]);
     for (const file of ["bridge-actions.js", "clinic-window.js", "vaccine-status-window.js", "booster-window.js"]) {
       const source = await readFile(new URL(`../bridge/${file}`, import.meta.url), "utf8");
       const imports = source.split("\n").filter((line) => line.startsWith("import "));
@@ -273,11 +273,11 @@ class BridgeActionsTest {
   }
 
   /**
-   * book_booster through the bridge refuses a slot the clinic would refuse before any
+   * reserve_booster through the bridge refuses a slot the clinic would refuse before any
    * window, with the clinic's own reasons.
    */
   static async testBoosterRefusesBeforeAWindow() {
-    const write = (await BridgeActionsTest.shared()).get("book_booster");
+    const write = (await BridgeActionsTest.shared()).get("reserve_booster");
     const today = BridgeActionsTest.today();
     const store = new SiteStore();
     const listing = store.openSlots({today: today, days: 14});
@@ -307,7 +307,7 @@ class BridgeActionsTest {
    * the vaccine; the window shows the pet's name too.
    */
   static async testBoosterBooksInTheWindow() {
-    const write = (await BridgeActionsTest.shared()).get("book_booster");
+    const write = (await BridgeActionsTest.shared()).get("reserve_booster");
     const [slot] = BridgeActionsTest.freshFreeSlots();
     const { result, page } = BridgeActionsTest.openWindow(write, {slotId: slot.slotId, vaccine: "bordetella"});
     assert.ok(result instanceof Promise, JSON.stringify(result));
@@ -328,7 +328,7 @@ class BridgeActionsTest {
     assert.deepEqual(booked.date, {date: slot.date, label: SiteStore.dateLabel(slot.date)});
     assert.equal(`${booked.date.date}T${booked.time.time}`, slot.slotId);
     assert.deepEqual(booked.vaccine, {name: "bordetella", displayName: "Bordetella"});
-    BridgeActionsTest.assertNothingPrivate(booked, "book_booster through the bridge");
+    BridgeActionsTest.assertNothingPrivate(booked, "reserve_booster through the bridge");
     const done = BridgeActionsTest.text(page.body);
     assert.ok(done.includes(booked.reference) && done.includes("Luna"), done);
   }
@@ -361,6 +361,6 @@ test("the shared open_slots matches the page's action on a fresh page", BridgeAc
 test("share_vaccine_status refuses a bad request before any window", BridgeActionsTest.testStatusRefusesBeforeAWindow);
 test("share_vaccine_status shares only status, expiry and a reference", BridgeActionsTest.testStatusSharesOnlyStatus);
 test("share_vaccine_status cancelled in the window shares nothing", BridgeActionsTest.testStatusCancel);
-test("book_booster through the bridge refuses a bad slot before any window", BridgeActionsTest.testBoosterRefusesBeforeAWindow);
-test("book_booster through the bridge books in the clinic's window and returns no pet details", BridgeActionsTest.testBoosterBooksInTheWindow);
+test("reserve_booster through the bridge refuses a bad slot before any window", BridgeActionsTest.testBoosterRefusesBeforeAWindow);
+test("reserve_booster through the bridge books in the clinic's window and returns no pet details", BridgeActionsTest.testBoosterBooksInTheWindow);
 test("the store's additions agree with its own checks", BridgeActionsTest.testStoreAdditions);

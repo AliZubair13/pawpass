@@ -1,5 +1,7 @@
-// book_booster through the bridge: a write Riverside Animal Clinic shares with Hudson
-// Paws Lodge. bridge-actions.js registers it. The lodge's assistant passes only the slot
+// reserve_booster through the bridge: a write Riverside Animal Clinic shares with Hudson
+// Paws Lodge. bridge-actions.js registers it. Its name differs from the page's own
+// book_booster, so the desk can list it and make a partner's booking with no hop to
+// appointments, while on the clinic's page only appointments can book. The lodge's assistant passes only the slot
 // and the vaccine. The owner types the pet ID and last name in the clinic's window
 // (clinic-window.js), and the lodge's chat gets back the reference, the slot's date and
 // time, and the vaccine.
@@ -22,8 +24,8 @@ export class BoosterWindow {
    */
   static definition() {
     return {
-      name: "book_booster",
-      description: "Book one booster appointment at the clinic. In the turn you call it, first call website_open_slots and use a free slotId from its result. Pass only the slot and the vaccine. A window opens on the clinic's site, where the owner checks it and types the pet ID and last name, so never ask for them or repeat them. It returns once the owner confirms or cancels there: the reference, date and time, and vaccine, or ok false with the site's reason.",
+      name: "reserve_booster",
+      description: "Book one booster appointment at the clinic for another site's visitor. Use the free slotId the request gives; if it gives none, first call website_open_slots in the same turn and use a free slotId from its result. Pass only the slot and the vaccine. A window opens on the clinic's site, where the owner checks it and types the pet ID and last name, so never ask for them or repeat them. It returns once the owner confirms or cancels there: the reference, date and time, and vaccine, or ok false with the site's reason.",
       effect: "irreversible",
       availability: "bridge",
       callerOrigins: ClinicWindow.CALLERS,
