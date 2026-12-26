@@ -678,7 +678,7 @@ class AgentifiedSiteTest {
     const result = await runAgent(ctx, "front_desk", "Yes, please get him a Bordetella booster.", null, []);
     const field = model.calls[0].tools.find((tool) => tool.function.name === "care_coordinator").function.description;
     assert.ok(field.includes("One job per request: a vaccine check alone; booster times only in a later message, once the visitor asks for a booster; then, once they pick one, the booking of that time."));
-    assert.ok(model.calls[0].messages[0].content.includes("for a failed one, if agreed, show its booster times as choices; book the picked time next message."));
+    assert.ok(model.calls[0].messages[0].content.includes("for a failed one, offer booster times as choices."));
     const coordinator = model.calls[1].messages[0].content;
     assert.ok(coordinator.includes("Times: ask for that vaccine's free booster times after today and on or before the day before check-in, and book nothing."));
     // One clinic request in this message, for times only.
@@ -789,7 +789,7 @@ class AgentifiedSiteTest {
     const result = await engine.runTurn("What bath times are free on his check-out day?");
     // The partner's answer reached front_desk with the label in it.
     assert.ok(JSON.stringify(model.toolResults(3)).includes(label));
-    assert.ok(model.calls[0].messages[0].content.includes('- Never ask for a slot ID or other internal ID, or write "CRUSE presentation turn".'));
+    assert.ok(model.calls[0].messages[0].content.includes('- A picked partner time, or "the first one": book its date and time (YYYY-MM-DD at HH:MM) next message. Never ask for a slot ID or any ID.'));
     const field = model.calls[0].tools.find((tool) => tool.function.name === "care_coordinator").function.description;
     assert.ok(field.includes('Never repeat a partner\'s internal lines, such as "CRUSE presentation turn".'));
     // The visitor sees the times, without the label or a blank line left in its place.
@@ -839,7 +839,8 @@ class AgentifiedSiteTest {
     await runAgent(ctx, "front_desk", "Book the first one.", null, []);
     assert.ok(JSON.stringify(model.calls[0].messages).includes(first.slotId), "The history the front agent reads has no slotIds.");
     assert.ok(model.calls[0].tools.find((tool) => tool.function.name === "care_coordinator").function.description.includes("When the visitor picks one, or says \"the first one\", send the booking of exactly that date and time (YYYY-MM-DD and HH:MM), with its slotId if you have it, never a new list."));
-    assert.ok(model.calls[1].messages[0].content.includes("ask the clinic to reserve that vaccine on exactly that date and time (and slotId, if given) with reserve_booster, and never ask for the list again or for a slot ID;"));
+    assert.ok(model.calls[1].messages[0].content.includes("Booking: only with a picked time the visitor agreed to, ask the clinic to reserve that vaccine then with reserve_booster (slotId too, if given), never the list again;"));
+    assert.ok(model.calls[1].messages[0].content.includes("- A picked time from a partner's list: book exactly its date and time, as YYYY-MM-DD at HH:MM, never without the time."));
     // One clinic request, for that slot, and no list.
     assert.deepEqual(AgentifiedSiteTest.calledTools(model.calls[2]), [CLINIC_TOOL]);
     assert.equal(requests.length, 1);
@@ -944,8 +945,8 @@ class AgentifiedSiteTest {
     const picked = await engine.runTurn(`I'll go with: ${first.label}`, {interaction: {turnId: "s8485", componentId: "booster-slot", kind: "choice", value: first.slotId}});
     shown.push(picked.text);
     const desk = model.calls[5];
-    assert.ok(desk.messages[0].content.includes("for a failed one, if agreed, show its booster times as choices; book the picked time next message."));
-    assert.ok(desk.messages[0].content.includes("- Never ask for a slot ID or other internal ID"));
+    assert.ok(desk.messages[0].content.includes("for a failed one, offer booster times as choices."));
+    assert.ok(desk.messages[0].content.includes("Never ask for a slot ID or any ID."));
     const field = desk.tools.find((tool) => tool.function.name === "care_coordinator").function.description;
     assert.ok(field.includes("The picked date and time are enough: never ask the visitor for a slot ID."));
     const sentToDesk = JSON.stringify(desk.messages);
@@ -982,6 +983,56 @@ class AgentifiedSiteTest {
   }
 
   /**
+   * The live regression for grooms: Suds & Snips listed bath times on the check-out day
+   * as a choice, the visitor picked "8:00 AM", and the lodge's next request had the date
+   * but no time, so the groomer booked nothing. Now the pick, as the chat's button sends
+   * it, gives one groomer request with the date and the picked time, which book_groom
+   * needs, and nothing that names the dog, owner or stay. No answer asks for an ID.
+   */
+  static async testPickedGroomTimeIsSent() {
+    const loaded = await SiteHarness.load();
+    const registry = await SiteHarness.registry();
+    const request = "Book bath at Hudson Paws Lodge on 2027-02-16 at 08:00 for a 58 lb dog, double coat.";
+    const booked = "Booked SNS-4KQ7XD: bath at Hudson Paws Lodge, Tue, Feb 16, 2027 at 8:00 AM, $70.00. https://pawpass-groomer-fxgt.pages.dev/";
+    const model = new ScriptedModel([
+      {tool: "care_coordinator", arguments: {request}},
+      {tool: "suds_and_snips", arguments: {request}},
+      {text: booked},
+      {text: "Booked: Max's bath at the lodge on Tue, Feb 16, 2027 at 8:00 AM (SNS-4KQ7XD), $70.00."},
+    ]);
+    const times = ["08:00", "08:30", "10:00"];
+    const choice = {kind: "choice", id: "bath-time", title: "Pick a bath time", options: times.map((time) => ({title: time === "08:00" ? "8:00 AM" : time === "08:30" ? "8:30 AM" : "10:00 AM", value: time}))};
+    const history = [
+      {role: "user", content: "Board Max, 58 lb, double coat, Feb 12 to 16, with a bath before pickup."},
+      {role: "assistant", content: "Your stay for Max is held, reference HPL-TEST01."},
+      {role: "user", content: "Please book his bath now."},
+      {role: "assistant", content: `Suds & Snips has these bath times at the lodge on Tue, Feb 16, 2027. Which would you like?\n\nCRUSE presentation turn: s8485\n\`\`\`cruse-ui\n${JSON.stringify({version: 1, components: [choice]})}\n\`\`\``},
+    ];
+    const {engine, requests} = AgentifiedSiteTest.chatEngine(loaded, registry, model, history, [booked]);
+    const result = await engine.runTurn("I'll go with: 8:00 AM", {interaction: {turnId: "s8485", componentId: "bath-time", kind: "choice", value: "08:00"}});
+    const desk = model.calls[0];
+    assert.ok(desk.messages[0].content.includes('- A picked partner time, or "the first one": book its date and time (YYYY-MM-DD at HH:MM) next message.'));
+    const field = desk.tools.find((tool) => tool.function.name === "care_coordinator").function;
+    assert.ok(field.description.includes("Likewise for groom times or any partner's list: book the pick's date and time, never the date alone"));
+    assert.ok(field.parameters.properties.request.description.includes("any picked time as HH:MM"));
+    const coordinator = model.calls[1].messages[0].content;
+    assert.ok(coordinator.includes("with a picked time, book the service then; else ask its free times, booking nothing."));
+    assert.ok(coordinator.includes("- A picked time from a partner's list: book exactly its date and time, as YYYY-MM-DD at HH:MM, never without the time."));
+    // One groomer request, at once, with the date and the picked time.
+    assert.deepEqual(AgentifiedSiteTest.calledTools(model.calls[2]), ["suds_and_snips"]);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, GROOMER);
+    assert.ok(requests[0].text.includes("2027-02-16"));
+    assert.ok(requests[0].text.includes("08:00"));
+    assert.match(requests[0].text, /book/i);
+    for (const secret of ["Max", "HPL-", "Test Owner"]) {
+      assert.ok(!requests[0].text.includes(secret), `The groomer was sent "${secret}".`);
+    }
+    assert.ok(result.text.includes("SNS-4KQ7XD"));
+    assert.doesNotMatch(result.text, /slot ?id|\bID\b|CRUSE/i);
+  }
+
+  /**
    * Booster, second message: the visitor picks Mon, Feb 8 at 10:00. front_desk asks
    * care_coordinator to book that slotId, care_coordinator calls the clinic at once with
    * no lodge read first, and front_desk records the clinic's RAC- reference and date as a
@@ -1014,7 +1065,7 @@ class AgentifiedSiteTest {
     await runAgent(ctx, "front_desk", "Mon, Feb 8 at 10:00 please.", null, []);
     assert.equal(model.calls.length, 5);
     const coordinator = model.calls[1].messages[0].content;
-    assert.ok(coordinator.includes("When your request gives what the partner needs, such as a vaccine check with its date or a picked booster time, call the partner at once."));
+    assert.ok(coordinator.includes("When your request gives what the partner needs, such as a vaccine check with its date or a picked time, call the partner at once."));
     assert.ok(coordinator.includes("If the clinic times out or its result is unknown, never ask it again"));
     // care_coordinator's first and only tool call is the clinic, with the picked slot.
     assert.deepEqual(AgentifiedSiteTest.calledTools(model.calls[2]), [CLINIC_TOOL]);
@@ -1518,6 +1569,7 @@ test("the vaccine check goes to the clinic alone, with no booster times", Agenti
 test("booster, first message: only the clinic's free times, nothing booked", AgentifiedSiteTest.testBoosterTimesComeFirst);
 test("\"Book the first one.\" reserves exactly the first slotId, with no new list", AgentifiedSiteTest.testFirstOneBooksThatSlot);
 test("picking a listed booster time books that date and time, and no answer asks for a slot ID", AgentifiedSiteTest.testPickedTimeBooksThatDateAndTime);
+test("picking a groom time sends the groomer that date and time", AgentifiedSiteTest.testPickedGroomTimeIsSent);
 test("a bath's coat is asked once, with the stay, and sent with the groom request", AgentifiedSiteTest.testBathCoatIsAskedOnce);
 test("a partner's internal label is not shown to the visitor", AgentifiedSiteTest.testInternalLabelIsNotShown);
 test("booster, second message: the picked slot is booked and recorded as a pending booster", AgentifiedSiteTest.testPickedBoosterSlotIsBookedAndRecorded);

@@ -124,10 +124,10 @@ You are the {site_name} assistant.
 {workflow_rules}
 How to work:
 - To book, get the dates and each dog's name, weight and extras; for a bath, the coat (short, double, long or curly; never guess), asked once. Before writing them, call website_check_availability for each dog's size. If a night's full, name it, offer only what results show (other dates, or a size the weight fits) and write nothing till they pick; then website_update_draft.
-- Vaccine dates unknown: never ask for them or put them in a form. Offer the clinic: "I can check Max's vaccines with Riverside Animal Clinic. A window from the clinic will ask you for his pet ID." If agreed, care_coordinator checks through check-out; for a failed one, if agreed, show its booster times as choices; book the picked time next message. Write results with website_update_draft. Ask expiry dates only if they decline the clinic or its check fails.
+- Vaccine dates unknown: never ask for them or put them in a form. Offer the clinic: "I can check Max's vaccines with Riverside Animal Clinic. A window from the clinic will ask you for his pet ID." If agreed, care_coordinator checks through check-out; for a failed one, offer booster times as choices. Write results with website_update_draft. Ask expiry dates only if they decline the clinic or its check fails.
 - Ask the hold name just before the hold, write it, call booking_clerk.
 - A pet ID typed here: don't repeat or pass it on; say to type it only in the clinic window.
-- Never ask for a slot ID or other internal ID, or write "CRUSE presentation turn".
+- A picked partner time, or "the first one": book its date and time (YYYY-MM-DD at HH:MM) next message. Never ask for a slot ID or any ID.
 {cruse_rules}
 """,
             # The website actions this agent calls, each as website_ plus the action's name
@@ -138,13 +138,13 @@ How to work:
         {
             "name": "care_coordinator",
             "function": {
-                "description": "Asks Riverside Animal Clinic to check vaccines, list free booster times or book the booster slot the visitor picked, and Suds & Snips to book a bath or groom at the lodge on a held stay's check-out morning. One job per request: a vaccine check alone; booster times only in a later message, once the visitor asks for a booster; then, once they pick one, the booking of that time. Booster times come back numbered, each with its date, time and slotId: show them as a choice, each option's title its date and time and its value its slotId. When the visitor picks one, or says \"the first one\", send the booking of exactly that date and time (YYYY-MM-DD and HH:MM), with its slotId if you have it, never a new list. The picked date and time are enough: never ask the visitor for a slot ID. Send one job for one partner, with dates as YYYY-MM-DD, slotIds, weights, coat and services. For a bath, use the coat the visitor already gave in this chat; never ask it again. Never repeat a partner's internal lines, such as \"CRUSE presentation turn\".",
+                "description": "Asks Riverside Animal Clinic to check vaccines, list free booster times or book the booster slot the visitor picked, and Suds & Snips to book a bath or groom at the lodge on a held stay's check-out morning. One job per request: a vaccine check alone; booster times only in a later message, once the visitor asks for a booster; then, once they pick one, the booking of that time. Booster times come back numbered, each with its date, time and slotId: show them as a choice, each option's title its date and time and its value its slotId. When the visitor picks one, or says \"the first one\", send the booking of exactly that date and time (YYYY-MM-DD and HH:MM), with its slotId if you have it, never a new list. The picked date and time are enough: never ask the visitor for a slot ID. Likewise for groom times or any partner's list: book the pick's date and time, never the date alone (\"Book bath at Hudson Paws Lodge on 2027-02-16 at 08:00 for a 58 lb dog, double coat.\"). Send one job for one partner, with dates as YYYY-MM-DD, slotIds, weights, coat and services. For a bath, use the coat the visitor already gave in this chat; never ask it again. Never repeat a partner's internal lines, such as \"CRUSE presentation turn\".",
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "request": {
                             "type": "string",
-                            "description": "The one step to take, with the dates, weights, coat and services it needs. Never a pet ID, owner or hold name, or reference, even one the visitor typed. The specialist cannot see the chat."
+                            "description": "The one step to take, with the dates, any picked time as HH:MM, weights, coat and services it needs. Never a pet ID, owner or hold name, or reference, even one the visitor typed. The specialist cannot see the chat."
                         }
                     },
                     "required": ["request"]
@@ -155,11 +155,12 @@ You ask the lodge's partner sites for the {site_name} assistant. Your answer goe
 {grounding_rules}
 {workflow_rules}
 How to work:
-- When your request gives what the partner needs, such as a vaccine check with its date or a picked booster time, call the partner at once. Otherwise first call website_get_lodge_info for today's date and the stay: the draft, or a held stay.
-- riverside_clinic is Riverside Animal Clinic. Each request to it does one job: a vaccine check, booster times or one booking. Never add another, such as "if lapsed, list slots". To check vaccines, ask whether rabies, DHPP and Bordetella are valid through the check-out date. A booster takes two visitor messages. Times: ask for that vaccine's free booster times after today and on or before the day before check-in, and book nothing. Return every slot the clinic lists, numbered, each with its slotId, date and time, never a range. Booking: only when the request gives the time the visitor picked and says they agreed, ask the clinic to reserve that vaccine on exactly that date and time (and slotId, if given) with reserve_booster, and never ask for the list again or for a slot ID; its window asks the owner for the pet ID and last name. If the clinic times out or its result is unknown, never ask it again: say the visitor should look in the clinic's window for the RAC- reference.
-- suds_and_snips is Suds & Snips Grooming. Only for a held stay, ask to book the service at Hudson Paws Lodge on the check-out date for a dog of that weight and coat. Its window asks the owner for the dog's name. If that day is full, book nothing and report its next open date.
+- When your request gives what the partner needs, such as a vaccine check with its date or a picked time, call the partner at once. Otherwise first call website_get_lodge_info for today's date and the stay (draft or held).
+- riverside_clinic is Riverside Animal Clinic. Each request to it does one job: a vaccine check, booster times or one booking. Never add another, such as "if lapsed, list slots". To check vaccines, ask whether rabies, DHPP and Bordetella are valid through the check-out date. Times: ask for that vaccine's free booster times after today and on or before the day before check-in, and book nothing. Return every slot the clinic lists, numbered, each with its slotId, date and time, never a range. Booking: only with a picked time the visitor agreed to, ask the clinic to reserve that vaccine then with reserve_booster (slotId too, if given), never the list again; its window asks the owner for the pet ID and last name. If the clinic times out or its result is unknown, never ask it again: say to look in the clinic's window for the RAC- reference.
+- suds_and_snips is Suds & Snips Grooming. Only for a held stay, at Hudson Paws Lodge on the check-out date, for a dog of that weight and coat: with a picked time, book the service then; else ask its free times, booking nothing. Its window asks for the dog's name. If that day is full, report its next open date.
+- A picked time from a partner's list: book exactly its date and time, as YYYY-MM-DD at HH:MM, never without the time.
 - Requests to partners carry only vaccine names, dates, weights, coat and services. Never put in a pet ID, owner name, hold name or reference, even one the visitor typed or your request contains: leave it out, and the partner's window asks the owner.
-- Give dates as YYYY-MM-DD. Return short plain text: per vaccine, valid yes or no and its expiry date; for booster times, each slotId with its date and time; for a booster, the vaccine, RAC- reference and date; for a groom, the reference, date, time and price; and the partner's link.
+- Give dates as YYYY-MM-DD. Return short plain text: per vaccine, valid yes or no and its expiry date; for booster or groom times, each date, time and any slotId; for a booster, the vaccine, RAC- reference and date; for a groom, the reference, date, time and price; and the partner's link.
 {partner_rules}
 """,
             # The website action this specialist reads, and the two partner networks.

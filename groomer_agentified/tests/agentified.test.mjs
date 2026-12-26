@@ -7,11 +7,13 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { ActionRegistry } from "../runtime/actions.js";
 import { validateNetwork } from "../runtime/kernel.js";
 import { dispatchToolCall, runAgent } from "../runtime/runner.js";
 import { ScriptedModel } from "./scripted_model.mjs";
 import { SiteHarness } from "./site_harness.mjs";
 import { StubElement } from "./stub_element.mjs";
+import { registerActions as registerBridgeActions } from "../bridge/bridge-actions.js";
 
 const { App, AssistantMount, BASE } = SiteHarness;
 const IRREVERSIBLE_ACTION = "book_groom";
@@ -756,6 +758,66 @@ class AgentifiedSiteTest {
   }
 
   /**
+   * The lodge's request after the visitor picked "8:00 AM" from the groomer's bath times
+   * carries the date and the time. As a partner, with only what the bridge shares, the
+   * desk hands it to bookings at once, which reads the free times for that day and calls
+   * book_groom with that date and time, so the groomer's window opens. open_slots and
+   * book_groom are stand-ins here: the real ones read the clock, and the real book_groom
+   * waits for the owner in the window.
+   */
+  static async testPartnerRequestWithATimeBooks() {
+    const loaded = await SiteHarness.load();
+    const shared = new ActionRegistry();
+    const calls = [];
+    await registerBridgeActions({
+      register: (definition) => {
+        const standIns = {
+          open_slots: async (args) => ({ok: true, date: args.date, times: ["08:00", "08:30", "10:00"]}),
+          book_groom: async (args) => ({ok: true, reference: "SNS-4KQ7XD", date: args.date, time: args.time, location: "Hudson Paws Lodge", total: "$70.00"}),
+        };
+        const standIn = standIns[definition.name];
+        shared.register(SiteHarness.scope(), !standIn ? definition : {
+          ...definition,
+          execute: async (args) => {
+            calls.push([definition.name, args]);
+            return standIn(args);
+          },
+        });
+      },
+    });
+    const request = "Book bath at Hudson Paws Lodge on 2027-02-16 at 08:00 for a 58 lb dog, double coat.";
+    const groom = {service: "bath", location: "lodge", date: "2027-02-16", time: "08:00", weightLb: 58, coat: "double"};
+    const model = new ScriptedModel([
+      {tool: "bookings", arguments: {request}},
+      {tool: "website_open_slots", arguments: {service: "bath", location: "lodge", date: "2027-02-16"}},
+      {tool: "website_book_groom", arguments: groom},
+      {text: "Booked SNS-4KQ7XD: bath at Hudson Paws Lodge, Tue, Feb 16, 2027 at 8:00 AM, $70.00."},
+      {text: "Booked SNS-4KQ7XD: bath at Hudson Paws Lodge, Tue, Feb 16, 2027 at 8:00 AM, $70.00. The groomer's window asked the owner for the dog's name."},
+    ]);
+    const ctx = SiteHarness.context(loaded, shared, model, undefined);
+    // A partner's call: the network runs without the groomer's page.
+    ctx.isTop = false;
+    const result = await runAgent(ctx, ctx.frontMan, request, null, []);
+    // The desk asks nothing back and hands the booking over at once, with the time.
+    const desk = model.calls[0];
+    assert.ok(desk.messages[0].content.includes("then hand over to bookings at once with every detail in one request"));
+    const handedOver = JSON.stringify(model.calls[1].messages.slice(1));
+    assert.ok(handedOver.includes("2027-02-16") && handedOver.includes("08:00"));
+    // bookings has book_groom as a partner and calls it with that date and time.
+    assert.ok(model.calls[1].tools.some((tool) => tool.function.name === "website_book_groom"));
+    assert.deepEqual(calls, [
+      ["open_slots", {service: "bath", location: "lodge", date: "2027-02-16"}],
+      ["book_groom", groom],
+    ]);
+    const called = model.calls.at(-1).messages
+      .filter((message) => message.role === "assistant")
+      .flatMap((message) => (message.toolCalls || message.tool_calls || []).map((toolCall) => toolCall.function.name));
+    assert.deepEqual(called, ["bookings"]);
+    assert.equal(model.calls.length, 5);
+    assert.ok(result.text.includes("SNS-4KQ7XD"));
+  }
+
+  /**
    * The chat asks for a key only when the site uses a real model, does not pay for it,
    * and has no key.
    */
@@ -790,4 +852,5 @@ test("the consent card gets focus, and focus then returns to the chat", Agentifi
 test("a visitor typing in the page's form keeps focus when a consent card appears", AgentifiedSiteTest.testConsentLeavesFocusInThePage);
 // This one changes the page for good, so it runs last.
 test("an approved booking stores the same record as the page's form", AgentifiedSiteTest.testApprovedIrreversibleCall);
+test("a partner's request with a date and time reaches book_groom", AgentifiedSiteTest.testPartnerRequestWithATimeBooks);
 test("the chat asks for a key only when the site needs one from the visitor", AgentifiedSiteTest.testNeedsKey);
