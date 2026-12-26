@@ -17,6 +17,14 @@ const { App, AssistantMount, BASE } = SiteHarness;
 const IRREVERSIBLE_ACTION = "hold_booking";
 const CLINIC = "https://pawpass-clinic-wlcs.pages.dev/riverside_clinic";
 const GROOMER = "https://pawpass-groomer-fxgt.pages.dev/suds_and_snips";
+// The clinic's short list of Bordetella booster times in the booster tests, earliest first.
+const BOOSTER_SLOTS = [
+  {slotId: "2027-02-08T10:00", label: "Mon, Feb 8, 2027, 10:00 AM"},
+  {slotId: "2027-02-08T10:30", label: "Mon, Feb 8, 2027, 10:30 AM"},
+  {slotId: "2027-02-09T14:00", label: "Tue, Feb 9, 2027, 2:00 PM"},
+];
+// The clinic's answer listing them, numbered, each with its slotId.
+const BOOSTER_LIST = BOOSTER_SLOTS.map((slot, index) => `${index + 1}. ${slot.slotId}: ${slot.label}`).join("\n");
 // The tool name care_coordinator calls the clinic by.
 const CLINIC_TOOL = "riverside_clinic";
 // Most characters one model call may send: the system prompt and every tool definition.
@@ -652,11 +660,17 @@ class AgentifiedSiteTest {
       {tool: "care_coordinator", arguments: {request: "List free Bordetella booster times on or before 2027-02-11. The visitor agreed to a booster."}},
       {tool: "website_get_lodge_info", arguments: {}},
       {tool: CLINIC_TOOL, arguments: {request: "Free Bordetella booster times after today, on or before 2027-02-11?"}},
-      {text: "Free Bordetella times: 2027-02-08T10:00 (Mon, Feb 8, 2027 10:00), 2027-02-09T14:00 (Tue, Feb 9, 2027 14:00)."},
-      {text: "The clinic has Mon, Feb 8, 2027 at 10:00 or Tue, Feb 9, 2027 at 14:00 for Max's Bordetella booster. Which would you like?"},
+      {text: `Free Bordetella booster times:\n${BOOSTER_LIST}`},
+      {tool: "render_cruse", arguments: {presentation: {version: 1, components: [{
+        kind: "choice",
+        id: "booster-slot",
+        title: "Pick a Bordetella booster time",
+        options: BOOSTER_SLOTS.map((slot) => ({title: slot.label, value: slot.slotId})),
+      }]}}},
+      {text: "Riverside Animal Clinic has these Bordetella booster times for Max. Which would you like?"},
     ]);
     const ctx = SiteHarness.context(loaded, registry, model, SiteHarness.approve);
-    const requests = AgentifiedSiteTest.standInClinic(ctx, ["Free Bordetella booster times: 2027-02-08T10:00 (Mon, Feb 8, 10:00), 2027-02-09T14:00 (Tue, Feb 9, 14:00). https://pawpass-clinic-wlcs.pages.dev/"]);
+    const requests = AgentifiedSiteTest.standInClinic(ctx, [`Free Bordetella booster times:\n${BOOSTER_LIST}\nhttps://pawpass-clinic-wlcs.pages.dev/`]);
     ctx.history = [
       {role: "assistant", content: "Riverside Animal Clinic says Max's Bordetella expires Sun, Feb 14, 2027, before check-out. Shall I find a booster?"},
     ];
@@ -671,9 +685,66 @@ class AgentifiedSiteTest {
     assert.equal(requests[0].url, CLINIC);
     assert.match(requests[0].text, /times/i);
     assert.doesNotMatch(requests[0].text, /reserve|book a|slot 20/i);
-    assert.deepEqual(AgentifiedSiteTest.calledTools(model.calls.at(-1)), ["care_coordinator"]);
-    assert.ok(result.text.includes("Mon, Feb 8, 2027"));
+    assert.deepEqual(AgentifiedSiteTest.calledTools(model.calls.at(-1)), ["care_coordinator", "render_cruse"]);
+    // The slots come back with their slotIds, and the visitor gets them as a choice whose
+    // values are the slotIds, which the chat history keeps for the next message.
+    assert.ok(model.calls[1].messages[0].content.includes("Return every slot the clinic lists, numbered, each with its slotId, date and time, never a range."));
+    const field2 = model.calls[0].tools.find((tool) => tool.function.name === "care_coordinator").function.description;
+    assert.ok(field2.includes("Booster times come back numbered, each with its slotId: show them as a choice, each option's value its slotId."));
+    const listed = JSON.stringify(model.toolResults(4)[0]);
+    for (const slot of BOOSTER_SLOTS) {
+      assert.ok(listed.includes(slot.slotId), `care_coordinator's answer leaves out ${slot.slotId}.`);
+    }
+    const choice = result.presentation.components.find((component) => component.kind === "choice");
+    assert.deepEqual(choice.options.map((option) => option.value), BOOSTER_SLOTS.map((slot) => slot.slotId));
     assert.deepEqual(SiteHarness.snapshot(), before);
+  }
+
+  /**
+   * "Book the first one.", after the visitor was shown the clinic's booster times as a
+   * choice. The chat history holds the choice with its slotIds, so front_desk sends the
+   * booking of exactly the first slotId, care_coordinator calls the clinic at once, and
+   * the one clinic request asks to reserve that slotId, with no new list.
+   */
+  static async testFirstOneBooksThatSlot() {
+    const loaded = await SiteHarness.load();
+    const registry = await SiteHarness.registry();
+    const lapsing = {...SiteHarness.GOOD_VACCINES, bordetella: "2027-02-14"};
+    SiteHarness.fillDraft(lapsing);
+    const [first] = BOOSTER_SLOTS;
+    const model = new ScriptedModel([
+      {tool: "care_coordinator", arguments: {request: `Reserve Bordetella booster slot ${first.slotId} with reserve_booster. The visitor picked it and agreed.`}},
+      {tool: CLINIC_TOOL, arguments: {request: `Reserve slot ${first.slotId} for a Bordetella booster.`}},
+      {text: "Booked: RAC-7QK2MD, Bordetella, Mon, Feb 8, 2027 at 10:00 AM."},
+      {tool: "website_update_draft", arguments: {dogs: [{
+        name: "Max",
+        weightLb: 40,
+        vaccines: lapsing,
+        pendingBoosters: [{vaccine: "bordetella", reference: "RAC-7QK2MD", appointmentDate: "2027-02-08"}],
+      }]}},
+      {text: "Booked: Max's Bordetella booster on Mon, Feb 8, 2027 at 10:00 AM (RAC-7QK2MD)."},
+    ]);
+    const ctx = SiteHarness.context(loaded, registry, model, SiteHarness.approve);
+    const requests = AgentifiedSiteTest.standInClinic(ctx, ["Booked RAC-7QK2MD: Bordetella booster, Mon, Feb 8, 2027 at 10:00 AM."]);
+    // As the engine keeps it: the answer, then the choice it showed.
+    const presentation = {version: 1, components: [{kind: "choice", id: "booster-slot", options: BOOSTER_SLOTS.map((slot) => ({title: slot.label, value: slot.slotId}))}]};
+    ctx.history = [
+      {role: "user", content: "Yes, please get him a Bordetella booster."},
+      {role: "assistant", content: `Riverside Animal Clinic has these Bordetella booster times for Max. Which would you like?\n\nCRUSE presentation turn: run-1\n\`\`\`cruse-ui\n${JSON.stringify(presentation)}\n\`\`\``},
+    ];
+    await runAgent(ctx, "front_desk", "Book the first one.", null, []);
+    assert.ok(JSON.stringify(model.calls[0].messages).includes(first.slotId), "The history the front agent reads has no slotIds.");
+    assert.ok(model.calls[0].tools.find((tool) => tool.function.name === "care_coordinator").function.description.includes("When the visitor picks one, or says \"the first one\", send the booking of exactly that slotId, never a new list."));
+    assert.ok(model.calls[1].messages[0].content.includes("ask the clinic to reserve exactly that slotId for that vaccine with reserve_booster, and never ask for the list again"));
+    // One clinic request, for that slot, and no list.
+    assert.deepEqual(AgentifiedSiteTest.calledTools(model.calls[2]), [CLINIC_TOOL]);
+    assert.equal(requests.length, 1);
+    assert.ok(requests[0].text.includes(first.slotId));
+    assert.match(requests[0].text, /reserve/i);
+    assert.doesNotMatch(requests[0].text, /list|times|free/i);
+    const [, update] = model.toolResults(4);
+    assert.equal(update.result.ok, true, update.result.reason);
+    assert.equal(App.page.checkHold(SiteHarness.holdArguments()).status, "held_pending_booster");
   }
 
   /**
@@ -1211,6 +1282,7 @@ test("unknown vaccines lead to the clinic through care_coordinator, not to a for
 test("a pet ID typed in the lodge chat never reaches a partner request", AgentifiedSiteTest.testPetIdNeverReachesAPartner);
 test("the vaccine check goes to the clinic alone, with no booster times", AgentifiedSiteTest.testVaccineCheckIsSentAlone);
 test("booster, first message: only the clinic's free times, nothing booked", AgentifiedSiteTest.testBoosterTimesComeFirst);
+test("\"Book the first one.\" reserves exactly the first slotId, with no new list", AgentifiedSiteTest.testFirstOneBooksThatSlot);
 test("booster, second message: the picked slot is booked and recorded as a pending booster", AgentifiedSiteTest.testPickedBoosterSlotIsBookedAndRecorded);
 test("a hold is refused while a vaccine fails with no pending booster", AgentifiedSiteTest.testHoldRefusedWhileAVaccineFails);
 test("the hold needs confirmation, only booking_clerk has it, and a decline changes nothing", AgentifiedSiteTest.testIrreversibleActionNeedsConfirmation);

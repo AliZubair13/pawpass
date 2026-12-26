@@ -192,11 +192,13 @@ export class App {
    *
    * :param input.fromDate: The first day to list; tomorrow when left out.
    * :param input.days: How many days to list, 7 by default.
+   * :param input.before: The last day for the short list of earliest free slots.
+   * :param input.limit: How many slots the short list holds, 6 by default.
    * :return: The store's publicSlots result, or a refusal.
    */
   openSlots(input) {
-    const { fromDate, days } = input ?? {};
-    return this.store.publicSlots({ today: App.today().date, fromDate: fromDate, days: days });
+    const { fromDate, days, before, limit } = input ?? {};
+    return this.store.publicSlots({ today: App.today().date, fromDate: fromDate, days: days, before: before, limit: limit });
   }
 
   /**

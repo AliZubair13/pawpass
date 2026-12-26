@@ -15,7 +15,7 @@ import { SiteHarness } from "./site_harness.mjs";
 import { StubElement } from "./stub_element.mjs";
 import { registerActions as registerBridgeActions } from "../bridge/bridge-actions.js";
 
-const { App, AssistantMount, BASE } = SiteHarness;
+const { App, AssistantMount, BASE, SiteStore } = SiteHarness;
 const READ_ACTION = "open_slots";
 const IRREVERSIBLE_ACTION = "book_booster";
 // Most characters one model call may send: the system prompt and every tool definition.
@@ -204,7 +204,7 @@ class AgentifiedSiteTest {
       assert.ok(instructions.includes("Ask only when a date is truly ambiguous"));
     }
     assert.ok(front.instructions.includes("Do not ask the visitor to confirm an irreversible action"));
-    assert.ok(front.instructions.includes("never ask for or repeat a pet ID or owner name, and say the clinic's window will ask the owner for them."));
+    assert.ok(front.instructions.includes("Ignore any pet ID or name in it: never repeat, use or pass them on; the clinic's window asks the owner."));
     assert.ok(!front.instructions.includes("Partner tools ask another site's assistant"), "The clinic calls no partner site.");
     assert.equal(loaded.manifest.peer_policy.mode, "closed");
     assert.deepEqual(loaded.manifest.allowed_peers, []);
@@ -886,6 +886,76 @@ class AgentifiedSiteTest {
   }
 
   /**
+   * open_slots with limit or before gives only the earliest free slots, small enough to
+   * offer as choices: slotId, date and time each, earliest first, through the day given,
+   * with today's date. It matches the full listing's free times, starts at tomorrow for
+   * a first day of today, refuses a bad range, and changes nothing on the page.
+   */
+  static async testOpenSlotsShortList() {
+    const registry = await SiteHarness.registry();
+    const before = SiteHarness.snapshot();
+    const listing = App.page.store.openSlots({today: SiteHarness.TODAY, days: 14});
+    const free = listing.days.flatMap((day) => day.slots).filter((slot) => slot.available);
+    const short = await SiteHarness.run(registry, "open_slots", {before: "2027-01-06"});
+    assert.deepEqual(Object.keys(short), ["ok", "today", "from", "through", "slots", "more"]);
+    assert.deepEqual(short.today, {date: "2026-12-24", label: "Thu, Dec 24, 2026"});
+    assert.deepEqual([short.from.date, short.through.date, short.more], ["2026-12-25", "2027-01-06", true]);
+    // Six by default: the six earliest free times, as the full listing shows them.
+    assert.deepEqual(short.slots, free.slice(0, 6).map((slot) => ({slotId: slot.slotId, dateLabel: slot.dateLabel, timeLabel: slot.timeLabel})));
+    assert.ok(JSON.stringify(short).length < 1000, "The short list is not small.");
+    const twelve = await SiteHarness.run(registry, "open_slots", {limit: 12, fromDate: "2026-12-24"});
+    assert.equal(twelve.from.date, "2026-12-25");
+    assert.deepEqual(twelve.slots.map((slot) => slot.slotId), free.slice(0, 12).map((slot) => slot.slotId));
+    // A range with fewer free slots than the limit lists them all, with more false.
+    const oneDay = free[0].date;
+    const day = await SiteHarness.run(registry, "open_slots", {fromDate: oneDay, before: oneDay, limit: 12});
+    assert.deepEqual(day.slots.map((slot) => slot.slotId), free.filter((slot) => slot.date === oneDay).map((slot) => slot.slotId));
+    assert.equal(day.more, false);
+    const backwards = App.page.openSlots({fromDate: "2027-01-10", before: "2027-01-05"});
+    assert.deepEqual([backwards.ok, backwards.field], [false, "before"]);
+    for (const limit of [0, 13]) {
+      assert.throws(() => registry.prepare({kind: "action", action: SiteHarness.ref(registry, "open_slots"), arguments: {limit}}));
+    }
+    // Without limit or before, the day-by-day listing is as before.
+    const full = await SiteHarness.run(registry, "open_slots", {});
+    assert.ok(Array.isArray(full.days) && full.clinic);
+    assert.deepEqual(SiteHarness.snapshot(), before);
+  }
+
+  /**
+   * The lodge asks for booster times. As a partner, the desk calls open_slots with limit
+   * 6 and the request's last day, and answers with a numbered list of those slots, each
+   * with its slotId, date and time, never a range. Two model calls.
+   */
+  static async testPartnerBoosterTimesAreListed() {
+    const loaded = await SiteHarness.load();
+    const shared = new ActionRegistry();
+    await registerBridgeActions({register: shared.register.bind(shared, SiteHarness.scope())});
+    // The bridge reads a fresh store on the real clock, as another site's call does.
+    const today = SiteStore.dateOf(new Date());
+    const before = SiteStore.addDays(today, 40);
+    const expected = new SiteStore().publicSlots({today: today, before: before, limit: 6});
+    const answer = expected.slots.map((slot, index) => `${index + 1}. ${slot.slotId}: ${slot.dateLabel}, ${slot.timeLabel}`).join("\n");
+    const model = new ScriptedModel([
+      {tool: "website_open_slots", arguments: {before: before, limit: 6}},
+      {text: `Free Bordetella booster times:\n${answer}`},
+    ]);
+    const ctx = SiteHarness.context(loaded, shared, model, undefined);
+    ctx.isTop = false;
+    const result = await runAgent(ctx, ctx.frontMan, `List free Bordetella booster times after ${today} and on or before ${before}.`, null, []);
+    assert.ok(model.calls[0].messages[0].content.includes("Booster times: call website_open_slots with limit 6 and the request's dates as fromDate and before, then answer with a numbered list of those slots, each with its slotId, date and time. Never sum them up as a range."));
+    assert.equal(model.calls.length, 2);
+    const [read] = model.toolResults(1);
+    assert.equal(read.status, "succeeded");
+    assert.deepEqual(read.result, expected);
+    assert.equal(read.result.slots.length, 6);
+    for (const slot of read.result.slots) {
+      assert.match(slot.slotId, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+      assert.ok(result.text.includes(slot.slotId), `The answer leaves out ${slot.slotId}.`);
+    }
+  }
+
+  /**
    * An approved booking from the chat stores the same record as the page's own form,
    * given the same input, shows its receipt, takes the slot, clears an earlier error and
    * moves no focus.
@@ -988,6 +1058,8 @@ test("a visitor typing in the page's form keeps focus when a consent card appear
 test("a pet ID or name in a partner's request is ignored and not passed on", AgentifiedSiteTest.testPartnerRequestPetIdIsIgnored);
 test("as a partner the desk books with reserve_booster itself; on the page only appointments books", AgentifiedSiteTest.testPartnerBookingTakesNoHop);
 test("a partner's vaccine check is one job: share_vaccine_status first, answered from its result", AgentifiedSiteTest.testVaccineCheckIsOneJob);
+test("open_slots with limit or before lists only the earliest free slots, and changes nothing", AgentifiedSiteTest.testOpenSlotsShortList);
+test("a partner's request for booster times gets a numbered list of slotIds", AgentifiedSiteTest.testPartnerBoosterTimesAreListed);
 // This one changes the page for good, so it runs last.
 test("an approved booking stores the same record as the page's form", AgentifiedSiteTest.testApprovedIrreversibleCall);
 test("the chat asks for a key only when the site needs one from the visitor", AgentifiedSiteTest.testNeedsKey);

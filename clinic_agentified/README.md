@@ -53,6 +53,8 @@ The assistant declines medical advice, diagnoses, prescriptions and emergencies,
 | Action | Effect | Wraps |
 | --- | --- | --- |
 | `open_slots` | read | `App.page.openSlots`, which calls `SiteStore.publicSlots`: today, the bookable dates, free times per day, and prices, hours, closed dates, address and walk-ins. It holds no pet records. |
+
+With `limit` (1 to 12, 6 when left out) or `before` (the last day, included), `open_slots` returns only the earliest free slots instead: today's date, the range searched, and each slot's `slotId`, date label and time label, earliest first, with `more` when others were left out. Six slots come to about 700 characters, small enough to offer as choices. A first day of today or earlier starts at tomorrow. This short list is in `SiteStore.earliestFreeSlots`, added to this copy of the store only.
 | `check_vaccines` | read | `App.page.vaccineStatus`, which calls `SiteStore.vaccineStatus`: per vaccine, only `{name, valid, expires}`. It changes nothing on the page. |
 | `book_booster` | irreversible | `App.page.book`. The dialog in `site.js` first calls `App.page.previewBooking`, the same `SiteStore.checkBooking` that `book` runs. When the site refuses, no dialog opens. |
 
@@ -64,7 +66,7 @@ The network URL is **`https://pawpass-clinic-wlcs.pages.dev/riverside_clinic`**,
 
 | Action | Effect | Callers | The calling agent passes | Comes back |
 | --- | --- | --- | --- | --- |
-| `open_slots` | read | `"*"`: every site. It returns only public times and prices, as the owner confirmed. | `fromDate`, `days` | The same as the page's action, from a fresh store |
+| `open_slots` | read | `"*"`: every site. It returns only public times and prices, as the owner confirmed. | `fromDate`, `days`, `before`, `limit` | The same as the page's action, from a fresh store |
 | `share_vaccine_status` | irreversible, in the clinic's window | `https://pawpass-lodge-clns.pages.dev`, `http://127.0.0.1:8080` | vaccines and a valid-through date | A reference such as `RAC-CHK-7QK2MD`, and per vaccine, valid and its expiry date |
 | `reserve_booster` | irreversible, in the clinic's window | the same two | the slot and one vaccine | The reference, the date and time, and the vaccine |
 
@@ -72,7 +74,7 @@ For both writes, the caller's chat asks the visitor to open the clinic's window.
 
 `reserve_booster` has its own name, not the page's `book_booster`, so the desk can list it. When another site calls, the desk books with it directly, using the `slotId` the request gives, with no hop to `appointments`. That saves model calls inside the message's 90 seconds. On the clinic's own page no `reserve_booster` is registered, so the desk has no booking there and only `appointments` can book, as before.
 
-For another site, the desk does exactly the one job a request asks. A vaccine check calls `share_vaccine_status` first, with the vaccines and date the request gives and nothing read before it, and the desk answers straight from its result, with no slot lookup after it. That is two model calls, so the window opens on the first.
+For another site, the desk does exactly the one job a request asks. Booster times: it calls `open_slots` with `limit` 6 and the request's dates, and answers with a numbered list of the slots, each with its `slotId`, date and time, never a range, so the caller can book one by its `slotId`. A vaccine check calls `share_vaccine_status` first, with the vaccines and date the request gives and nothing read before it, and the desk answers straight from its result, with no slot lookup after it. That is two model calls, so the window opens on the first.
 
 Each window starts a fresh store, like a fresh page. A booster booked on the clinic's page or in another window does not show up in a later window.
 

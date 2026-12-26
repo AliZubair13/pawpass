@@ -78,6 +78,13 @@ export class SiteStore {
   static MAX_ADVANCE_DAYS = 60;
 
   /**
+   * The short list of free slots (open_slots with limit or before): how many by default,
+   * and at most.
+   */
+  static SLOT_LIST_DEFAULT = 6;
+  static SLOT_LIST_MAX = 12;
+
+  /**
    * About one slot in PRE_BOOKED_ONE_IN is already taken, picked from a hash of the
    * slot id, so the calendar looks the same on every load.
    */
@@ -491,6 +498,67 @@ export class SiteStore {
   }
 
   /**
+   * List only the earliest free slots, small enough to offer as choices: from fromDate (or
+   * tomorrow) through `before` (that day included, or the last bookable day), at most
+   * `limit` of them, earliest first. Closed days and taken slots are skipped.
+   *
+   * :param input.today: Today's date.
+   * :param input.fromDate: The first day to look at; tomorrow when left out, today or
+   *   earlier.
+   * :param input.before: The last day to look at, included; the last bookable day when
+   *   left out or later than that.
+   * :param input.limit: How many slots at most, 1 to 12, 6 by default.
+   * :return: {ok: true, today, from, through, slots: [{slotId, dateLabel, timeLabel}],
+   *   more}, or a refusal. more is true when other free slots in the range were left out.
+   */
+  earliestFreeSlots(input) {
+    const { today, fromDate, before, limit = SiteStore.SLOT_LIST_DEFAULT } = input ?? {};
+    if (!SiteStore.isDate(today)) {
+      return SiteStore.refusal("Today's date must be a real date written as YYYY-MM-DD.", "today");
+    }
+    const { earliest, latest } = SiteStore.bookableRange(today);
+    if (fromDate !== undefined && !SiteStore.isDate(fromDate)) {
+      return SiteStore.refusal("Write the first day as YYYY-MM-DD.", "fromDate");
+    }
+    // A search for free times: a first day of today or earlier ("after today") starts
+    // tomorrow, the first bookable day.
+    const from = fromDate === undefined || fromDate < earliest ? earliest : fromDate;
+    if (before !== undefined && !SiteStore.isDate(before)) {
+      return SiteStore.refusal("Write the last day as YYYY-MM-DD.", "before");
+    }
+    if (before !== undefined && before < from) {
+      return SiteStore.refusal(`The last day must be on or after ${SiteStore.dateLabel(from)}.`, "before");
+    }
+    if (!Number.isInteger(limit) || limit < 1 || limit > SiteStore.SLOT_LIST_MAX) {
+      return SiteStore.refusal(`Limit must be a whole number from 1 to ${SiteStore.SLOT_LIST_MAX}.`, "limit");
+    }
+    const through = before === undefined || before > latest ? latest : before;
+    const slots = [];
+    let more = false;
+    for (let date = from; date <= through && !more; date = SiteStore.addDays(date, 1)) {
+      for (const time of SiteStore.slotTimes(date)) {
+        const slot = this.slot(date, time);
+        if (!slot.available) {
+          continue;
+        }
+        if (slots.length === limit) {
+          more = true;
+          break;
+        }
+        slots.push({ slotId: slot.slotId, dateLabel: slot.dateLabel, timeLabel: slot.timeLabel });
+      }
+    }
+    return {
+      ok: true,
+      today: SiteStore.dated(today),
+      from: SiteStore.dated(from),
+      through: SiteStore.dated(through),
+      slots: slots,
+      more: more,
+    };
+  }
+
+  /**
    * List free appointment times with the clinic's public facts: today, the bookable
    * range, prices, hours, closed dates and address. It holds no pet records, so another
    * site may read it.
@@ -498,11 +566,17 @@ export class SiteStore {
    * :param input.today: Today's date.
    * :param input.fromDate: The first day to list; tomorrow when left out.
    * :param input.days: How many days to list, 7 by default.
+   * :param input.before: With limit, the short list instead: see earliestFreeSlots.
+   * :param input.limit: With before, the short list instead: see earliestFreeSlots.
    * :return: {ok: true, today, bookable, from, to, availableCount, days, clinic}, or a
    *   refusal. Each open day lists its free times as {slotId, time}.
    */
   publicSlots(input) {
-    const { today, fromDate, days = 7 } = input ?? {};
+    const { today, fromDate, days = 7, before, limit } = input ?? {};
+    // With limit or before, only the earliest free slots, small enough to offer as choices.
+    if (limit !== undefined || before !== undefined) {
+      return this.earliestFreeSlots({ today: today, fromDate: fromDate, before: before, limit: limit });
+    }
     const result = this.openSlots({ today: today, fromDate: fromDate, days: days });
     if (!result.ok) {
       return result;
