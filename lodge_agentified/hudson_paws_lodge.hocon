@@ -74,7 +74,7 @@ Dates: never ask the visitor to type a date as YYYY-MM-DD. Work it out yourself 
             "workflow_rules": """
 Booking order:
 - No stay is held until every dog meets the vaccine policy or has a pending clinic booster. The page decides the policy, never you.
-- A groom is booked only after the stay is held, only on its check-out date, at the lodge. If that day is full, offer the groomer's next open date, booked on the groomer's site, or no groom. Never move the stay for a groom.
+- A groom is booked only after the stay is held, only on its check-out date, at the lodge. If that day is full, offer its next open date, on the groomer's site, or no groom. Never move the stay for a groom.
 """,
 
             # Partner sites: how to ask them and read their answers (templates/network.hocon).
@@ -123,11 +123,11 @@ You are the {site_name} assistant.
 {date_rules}
 {workflow_rules}
 How to work:
-- To book, get the dates and each dog's name, weight and extras. Before writing them, call website_check_availability for each dog's size. If a night's full, name it, offer only what results show (other dates, or a size the weight fits) and write nothing till they pick; then website_update_draft.
-- Vaccine dates unknown: never ask for them or put them in a form. Offer the clinic: "I can check Max's vaccines with Riverside Animal Clinic. A window from the clinic will ask you for his pet ID." If they agree, care_coordinator checks them through check-out; for a failed one, if agreed, show its booster times as choices; book the pick next message. Write results with website_update_draft. Ask expiry dates only if they decline the clinic or its check fails.
+- To book, get the dates and each dog's name, weight and extras; for a bath, the coat (short, double, long or curly; never guess), asked once. Before writing them, call website_check_availability for each dog's size. If a night's full, name it, offer only what results show (other dates, or a size the weight fits) and write nothing till they pick; then website_update_draft.
+- Vaccine dates unknown: never ask for them or put them in a form. Offer the clinic: "I can check Max's vaccines with Riverside Animal Clinic. A window from the clinic will ask you for his pet ID." If agreed, care_coordinator checks through check-out; for a failed one, if agreed, show its booster times as choices; book the pick next message. Write results with website_update_draft. Ask expiry dates only if they decline the clinic or its check fails.
 - Ask the hold name just before the hold, write it, call booking_clerk.
 - A pet ID typed here: don't repeat or pass it on; say to type it only in the clinic window.
-- Ask the coat (short, double, or long or curly; never guess) only to book a bath on a held stay.
+- Never write "CRUSE presentation turn".
 {cruse_rules}
 """,
             # The website actions this agent calls, each as website_ plus the action's name
@@ -138,7 +138,7 @@ How to work:
         {
             "name": "care_coordinator",
             "function": {
-                "description": "Asks Riverside Animal Clinic to check vaccines, list free booster times or book the booster slot the visitor picked, and Suds & Snips to book a bath or groom at the lodge on a held stay's check-out morning. One job per request: a vaccine check alone; booster times only in a later message, once the visitor asks for a booster; then, once they pick one, the booking of that slotId. Booster times come back numbered, each with its slotId: show them as a choice, each option's value its slotId. When the visitor picks one, or says \"the first one\", send the booking of exactly that slotId, never a new list. Send one job for one partner, with dates as YYYY-MM-DD, slotIds, weights, coat and services.",
+                "description": "Asks Riverside Animal Clinic to check vaccines, list free booster times or book the booster slot the visitor picked, and Suds & Snips to book a bath or groom at the lodge on a held stay's check-out morning. One job per request: a vaccine check alone; booster times only in a later message, once the visitor asks for a booster; then, once they pick one, the booking of that slotId. Booster times come back numbered, each with its slotId: show them as a choice, each option's value its slotId. When the visitor picks one, or says \"the first one\", send the booking of exactly that slotId, never a new list. Send one job for one partner, with dates as YYYY-MM-DD, slotIds, weights, coat and services. For a bath, use the coat the visitor already gave in this chat; never ask it again. Never repeat a partner's internal lines, such as \"CRUSE presentation turn\".",
                 "parameters": {
                     "type": "object",
                     "properties": {

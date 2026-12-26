@@ -48,6 +48,7 @@ export class AssistantMount {
         sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
       });
       AssistantMount.engine = booted.engine;
+      AssistantMount.hideInternalLines(booted.engine);
       AssistantMount.defaultReview = booted.engine.onActionConfirm;
       booted.engine.onActionConfirm = AssistantMount.review;
       AssistantMount.defaultConsent = booted.engine.onConsent;
@@ -79,6 +80,63 @@ export class AssistantMount {
     return !engine.mockLLM
       && !engine.publisherFundedLLM
       && (!engine.byokKey || engine.byokKey === "demo");
+  }
+
+  /**
+   * The runtime's own label for a turn's choices or form in its chat history, such as
+   * "CRUSE presentation turn: s8485". A model can copy it into an answer, from that
+   * history or from a partner's answer. It is never for the visitor.
+   */
+  static INTERNAL_LABEL = /CRUSE presentation turn:(?:[^\S\r\n]*[\w.-]*\d[\w.-]*)?[^\S\r\n]*/gi;
+
+  /**
+   * Remove the runtime's internal labels from an answer, with the lines they leave empty.
+   *
+   * :param text: An answer from the assistant.
+   * :return: The answer the visitor sees.
+   */
+  static visibleAnswer(text) {
+    if (!text.toLowerCase().includes("cruse presentation turn:")) {
+      return text;
+    }
+    return text
+      .split("\n")
+      .map((line) => {
+        const cleaned = line.replace(AssistantMount.INTERNAL_LABEL, "");
+        // A line that held only the label goes, rather than leaving a blank line.
+        return cleaned === line ? line : cleaned.trim() === "" ? null : cleaned.trimEnd();
+      })
+      .filter((line) => line !== null)
+      .filter((line, index, lines) => line.trim() !== "" || index === 0 || lines[index - 1].trim() !== "")
+      .join("\n")
+      .trim();
+  }
+
+  /**
+   * Make each finished turn's answer show without the runtime's internal labels. The chat
+   * shows the answer runTurn() returns, so this wraps runTurn(); it also cleans the
+   * answer's copy in the chat history, before the runtime's own label, so the model does
+   * not see itself writing one.
+   *
+   * :param engine: The runtime's engine.
+   */
+  static hideInternalLines(engine) {
+    const runTurn = engine.runTurn.bind(engine);
+    engine.runTurn = async (...args) => {
+      const result = await runTurn(...args);
+      if (typeof result?.text !== "string") {
+        return result;
+      }
+      const shown = AssistantMount.visibleAnswer(result.text);
+      if (shown !== result.text) {
+        const last = engine.history.at(-1);
+        if (last?.role === "assistant" && last.content.startsWith(result.text)) {
+          last.content = shown + last.content.slice(result.text.length);
+        }
+        result.text = shown;
+      }
+      return result;
+    };
   }
 
   /**

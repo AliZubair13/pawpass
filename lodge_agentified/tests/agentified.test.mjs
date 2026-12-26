@@ -537,7 +537,7 @@ class AgentifiedSiteTest {
     assert.ok(system.includes(offer));
     assert.ok(system.includes("Ask expiry dates only if they decline the clinic or its check fails."));
     assert.ok(system.includes("Ask the hold name just before the hold"));
-    assert.ok(system.includes("only to book a bath on a held stay"));
+    assert.ok(system.includes("for a bath, the coat (short, double, long or curly; never guess), asked once."));
     // The draft takes a dog with no vaccine dates, so nothing needs asking first.
     const [, update] = model.toolResults(2);
     assert.equal(update.result.ok, true, update.result.reason);
@@ -698,6 +698,109 @@ class AgentifiedSiteTest {
     const choice = result.presentation.components.find((component) => component.kind === "choice");
     assert.deepEqual(choice.options.map((option) => option.value), BOOSTER_SLOTS.map((slot) => slot.slotId));
     assert.deepEqual(SiteHarness.snapshot(), before);
+  }
+
+  /**
+   * "Board my 40 lb Max, Feb 12 to 16, with a bath before pickup": front_desk is told to
+   * ask the coat with the other stay details, once, so its first answer asks it. Later,
+   * with the coat in the chat history, "Please book his bath now." goes to
+   * care_coordinator with that coat, and the groomer's request carries it with no new
+   * question. The model is scripted, so this checks what the agents are told and given.
+   */
+  static async testBathCoatIsAskedOnce() {
+    const loaded = await SiteHarness.load();
+    const registry = await SiteHarness.registry();
+    const request = "Book a bath at Hudson Paws Lodge on 2027-02-16 for a 40 lb dog with a double coat.";
+    const model = new ScriptedModel([
+      // Turn 1, front_desk: today, rooms, the draft, then one reply with the coat question.
+      {tool: "website_get_lodge_info", arguments: {}},
+      {tool: "website_check_availability", arguments: {checkIn: "2027-02-12", checkOut: "2027-02-16", size: "medium"}},
+      {tool: "website_update_draft", arguments: {checkIn: "2027-02-12", checkOut: "2027-02-16", dogs: [{name: "Max", weightLb: 40}]}},
+      {text: "I've started a stay for Max from Fri, Feb 12, 2027 to Tue, Feb 16, 2027. For his bath, is Max's coat short, double, or long or curly?"},
+      // Turn 2, front_desk: the stay is held and the coat is in the history.
+      {tool: "care_coordinator", arguments: {request}},
+      {tool: "suds_and_snips", arguments: {request}},
+      {text: "Suds & Snips booked a bath at the lodge on Tue, Feb 16, 2027 at 9:00 AM, reference SNS-TEST."},
+      {text: "Suds & Snips booked Max's bath at the lodge on Tue, Feb 16, 2027 at 9:00 AM (SNS-TEST): https://pawpass-groomer-fxgt.pages.dev/"},
+    ]);
+    const ctx = SiteHarness.context(loaded, registry, model, SiteHarness.approve);
+    const first = await runAgent(ctx, "front_desk", "Board my 40 lb Max, Feb 12 to 16, with a bath before pickup", null, []);
+    const system = model.calls[0].messages[0].content;
+    assert.ok(system.includes("- To book, get the dates and each dog's name, weight and extras; for a bath, the coat (short, double, long or curly; never guess), asked once."));
+    assert.ok(!system.includes("only to book a bath on a held stay"));
+    assert.match(first.text, /coat/);
+    const requests = AgentifiedSiteTest.standInClinic(ctx, ["Booked: bath at Hudson Paws Lodge on 2027-02-16, 9:00 AM, reference SNS-TEST. https://pawpass-groomer-fxgt.pages.dev/"]);
+    ctx.history = [
+      {role: "user", content: "Board my 40 lb Max, Feb 12 to 16, with a bath before pickup"},
+      {role: "assistant", content: first.text},
+      {role: "user", content: "Double coat."},
+      {role: "assistant", content: "Thanks. Your stay for Max is held, reference HPL-TEST01."},
+    ];
+    const second = await runAgent(ctx, "front_desk", "Please book his bath now.", null, []);
+    const desk = model.calls[4];
+    assert.ok(JSON.stringify(desk.messages).includes("Double coat."));
+    const field = desk.tools.find((tool) => tool.function.name === "care_coordinator").function.description;
+    assert.ok(field.includes("For a bath, use the coat the visitor already gave in this chat; never ask it again."));
+    // One groomer request, with the coat, and nothing that names the dog, owner or stay.
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, GROOMER);
+    assert.match(requests[0].text, /double coat/);
+    assert.match(requests[0].text, /40 lb/);
+    for (const secret of ["Max", "Test Owner", "HPL-"]) {
+      assert.ok(!requests[0].text.includes(secret), `The groomer was sent "${secret}".`);
+    }
+    assert.doesNotMatch(second.text, /coat/i);
+  }
+
+  /**
+   * The groomer's answer to care_coordinator carries the runtime's internal label
+   * "CRUSE presentation turn: s8485" above its bath times, and each agent passes it on, so
+   * front_desk's answer has it. The page's runTurn() wrapper takes it out of the answer
+   * the chat shows, and out of that answer in the chat history, leaving only the label the
+   * runtime adds after it. Both agents are also told not to write it.
+   */
+  static async testInternalLabelIsNotShown() {
+    const loaded = await SiteHarness.load();
+    const registry = await SiteHarness.registry();
+    const label = "CRUSE presentation turn: s8485";
+    const times = "1. 9:00 AM\n2. 10:30 AM\n3. 1:00 PM";
+    const request = "Free bath times at Hudson Paws Lodge on 2027-02-16 for a 40 lb dog with a double coat?";
+    const model = new ScriptedModel([
+      {tool: "care_coordinator", arguments: {request}},
+      {tool: "suds_and_snips", arguments: {request}},
+      {text: `Suds & Snips has these bath times on Tue, Feb 16, 2027:\n\n${label}\n${times}`},
+      {text: `Suds & Snips has these bath times at the lodge on Tue, Feb 16, 2027:\n\n${label}\n${times}\n\nWhich would you like? https://pawpass-groomer-fxgt.pages.dev/`},
+    ]);
+    const ctx = SiteHarness.context(loaded, registry, model, SiteHarness.approve);
+    AgentifiedSiteTest.standInClinic(ctx, [`Free bath times on 2027-02-16:\n\n${label}\n${times}\nhttps://pawpass-groomer-fxgt.pages.dev/`]);
+    // An engine with the runtime's runTurn() shape: it runs the front agent, then keeps the
+    // answer in its history with the runtime's own label, as runtime/engine.js does.
+    const engine = {
+      history: [],
+      async runTurn(text) {
+        const result = await runAgent(ctx, "front_desk", text, null, []);
+        this.history.push({role: "user", content: text});
+        this.history.push({role: "assistant", content: `${result.text}\n\nCRUSE presentation turn: s9001\n\`\`\`cruse-ui\n{"version":1,"components":[]}\n\`\`\``});
+        return result;
+      },
+    };
+    AssistantMount.hideInternalLines(engine);
+    const result = await engine.runTurn("What bath times are free on his check-out day?");
+    // The partner's answer reached front_desk with the label in it.
+    assert.ok(JSON.stringify(model.toolResults(3)).includes(label));
+    assert.ok(model.calls[0].messages[0].content.includes('- Never write "CRUSE presentation turn".'));
+    const field = model.calls[0].tools.find((tool) => tool.function.name === "care_coordinator").function.description;
+    assert.ok(field.includes('Never repeat a partner\'s internal lines, such as "CRUSE presentation turn".'));
+    // The visitor sees the times, without the label or a blank line left in its place.
+    assert.doesNotMatch(result.text, /CRUSE presentation turn/i);
+    assert.equal(result.text, `Suds & Snips has these bath times at the lodge on Tue, Feb 16, 2027:\n\n${times}\n\nWhich would you like? https://pawpass-groomer-fxgt.pages.dev/`);
+    // The history keeps only the runtime's own label, after the cleaned answer.
+    const kept = engine.history.at(-1).content;
+    assert.ok(kept.startsWith(`${result.text}\n\nCRUSE presentation turn: s9001\n`));
+    assert.equal(kept.match(/CRUSE presentation turn/g).length, 1);
+    // An answer with no label is shown as it is.
+    assert.equal(AssistantMount.visibleAnswer("Rooms:\n\n\n1. Large"), "Rooms:\n\n\n1. Large");
+    assert.equal(AssistantMount.visibleAnswer(`Here ${label} are the times.`), "Here are the times.");
   }
 
   /**
@@ -1283,6 +1386,8 @@ test("a pet ID typed in the lodge chat never reaches a partner request", Agentif
 test("the vaccine check goes to the clinic alone, with no booster times", AgentifiedSiteTest.testVaccineCheckIsSentAlone);
 test("booster, first message: only the clinic's free times, nothing booked", AgentifiedSiteTest.testBoosterTimesComeFirst);
 test("\"Book the first one.\" reserves exactly the first slotId, with no new list", AgentifiedSiteTest.testFirstOneBooksThatSlot);
+test("a bath's coat is asked once, with the stay, and sent with the groom request", AgentifiedSiteTest.testBathCoatIsAskedOnce);
+test("a partner's internal label is not shown to the visitor", AgentifiedSiteTest.testInternalLabelIsNotShown);
 test("booster, second message: the picked slot is booked and recorded as a pending booster", AgentifiedSiteTest.testPickedBoosterSlotIsBookedAndRecorded);
 test("a hold is refused while a vaccine fails with no pending booster", AgentifiedSiteTest.testHoldRefusedWhileAVaccineFails);
 test("the hold needs confirmation, only booking_clerk has it, and a decline changes nothing", AgentifiedSiteTest.testIrreversibleActionNeedsConfirmation);
