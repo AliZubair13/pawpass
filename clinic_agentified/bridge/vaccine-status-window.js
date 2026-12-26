@@ -21,7 +21,7 @@ export class VaccineStatusWindow {
   static definition() {
     return {
       name: "share_vaccine_status",
-      description: "Ask the clinic whether a pet's vaccines are valid through a date, such as the last day of a stay. Pass only the vaccines and the date. A window opens on the clinic's site, where the owner types the pet ID and last name, so never ask for them or repeat them. It returns once the owner confirms or cancels there: per vaccine, valid true or false and the expiry date, with a reference, or ok false with the site's reason.",
+      description: "Ask the clinic whether a pet's vaccines are valid through a date, such as the last day of a stay. When another site asks for a vaccine check, call this first, with the vaccines and date its request gives and nothing read before it, then answer straight from its result. Pass only the vaccines and the date. A window opens on the clinic's site, where the owner types the pet ID and last name, so never ask for them or repeat them. It returns once the owner confirms or cancels there: per vaccine, valid true or false and the expiry date, with a reference, or ok false with the site's reason.",
       effect: "irreversible",
       availability: "bridge",
       callerOrigins: ClinicWindow.CALLERS,
@@ -44,7 +44,7 @@ export class VaccineStatusWindow {
           validThrough: {
             type: "string",
             format: "date",
-            description: "Date each vaccine must be valid through, YYYY-MM-DD, worked out from today's date in website_open_slots. Never ask the visitor to type this format.",
+            description: "Date each vaccine must be valid through, YYYY-MM-DD: the date the request gives. Only when it gives none, work it out from today's date in website_open_slots. Never ask the visitor to type this format.",
           },
         },
       },

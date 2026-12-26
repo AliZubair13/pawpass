@@ -72,6 +72,8 @@ For both writes, the caller's chat asks the visitor to open the clinic's window.
 
 `reserve_booster` has its own name, not the page's `book_booster`, so the desk can list it. When another site calls, the desk books with it directly, using the `slotId` the request gives, with no hop to `appointments`. That saves model calls inside the message's 90 seconds. On the clinic's own page no `reserve_booster` is registered, so the desk has no booking there and only `appointments` can book, as before.
 
+For another site, the desk does exactly the one job a request asks. A vaccine check calls `share_vaccine_status` first, with the vaccines and date the request gives and nothing read before it, and the desk answers straight from its result, with no slot lookup after it. That is two model calls, so the window opens on the first.
+
 Each window starts a fresh store, like a fresh page. A booster booked on the clinic's page or in another window does not show up in a later window.
 
 ## Files added to the plain site
@@ -101,6 +103,8 @@ The site deploys to Cloudflare Pages as is. `_headers` sends `Access-Control-All
 
 - The site is static only, with the skill's patched copy of nsdeploy's runtime.
 - **Time per message.** The runtime gives each visitor message 90 seconds of agent time (`engine.js` `runTurn`). It pauses that clock only for the consent card and the page's own confirmation dialog (`engine.js` `askVisitor`). A partner's write window is not one of them: the "Open Riverside Animal Clinic" card in the caller's chat and the time the owner spends typing in the clinic's window count against the 90 seconds. The deadline stops model calls, not the action, so a booking finished in the window after the deadline is made, but the answer carrying its reference is lost. That is why a booster takes two messages and the booking message makes as few model calls as it can. The runtime is the skill's copy and is not edited here; pausing the clock for a partner's window is a fix for the runtime.
+- **A window result after the deadline is lost.** When the owner finishes in the clinic's window after the 90 seconds, the result does reach the clinic's agent as a tool result. But its next model call fails at once (`runModelCallInTime` calls `deadline.throwIfAborted()`), the error goes up through the calling site's agents, and `runTurn` ends in its `catch`, which writes nothing to the history. Only chat-form buttons on the site's own page add their receipts to the history (`submitActions`). So the calling site cannot use that result on the next message. The owner still sees the result in the clinic's window, and can type the expiry dates or the `RAC-` reference into the calling site's chat.
+- **No setting for the time limit.** The 90 seconds is a fixed number in `engine.js` (`deadline: Date.now() + 90_000`), with no manifest, network or page setting.
 - `read` actions run without showing the visitor first.
 - Other sites get only what the bridge shares. Each partner call runs on the visitor's key and costs more than the consent card's token estimate.
 - The LLM provider must allow CORS.

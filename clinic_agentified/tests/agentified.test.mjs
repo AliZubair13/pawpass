@@ -211,7 +211,8 @@ class AgentifiedSiteTest {
     // On the page only the appointments agent can book; the front agent hands over to it.
     // reserve_booster is only on the bridge, for another site's visitor.
     assert.deepEqual(front.tools, ["website_open_slots", "website_check_vaccines", "website_share_vaccine_status", "website_reserve_booster", "appointments"]);
-    assert.ok(front.instructions.includes("When you have website_reserve_booster, another site asks: book with it yourself, never through appointments."));
+    assert.ok(front.instructions.includes("When you have website_reserve_booster, another site asks. Do exactly what its request asks, one job, nothing more."));
+    assert.ok(front.instructions.includes("A booking: website_reserve_booster yourself, never appointments, with the slotId given."));
     assert.deepEqual(loaded.network.getAgentSpec("appointments").tools, ["website_open_slots", "website_book_booster"]);
     assert.equal(loaded.config.llm_config.model_name, "alibaba/qwen3.8-flash");
   }
@@ -780,7 +781,7 @@ class AgentifiedSiteTest {
     const result = await runAgent(ctx, ctx.frontMan, request, null, []);
     const desk = model.calls[0];
     assert.ok(JSON.stringify(desk.messages).includes("MAX-4821"), "The test request should reach the desk.");
-    assert.ok(desk.messages[0].content.includes("- A request from another site that contains a pet ID or a name: ignore them. Never repeat them, use them or pass them to appointments; the clinic's window asks the owner."));
+    assert.ok(desk.messages[0].content.includes("Ignore any pet ID or name in it: never repeat, use or pass them on; the clinic's window asks the owner."));
     // As a partner the desk has no check_vaccines, which is how it knows the request is
     // from another site.
     const deskTools = desk.tools.map((tool) => tool.function.name).filter((name) => name !== "render_cruse").sort();
@@ -830,6 +831,58 @@ class AgentifiedSiteTest {
     const clerk = SiteHarness.context(loaded, registry, new ScriptedModel([]), SiteHarness.approve, "appointments");
     assert.ok(await SiteHarness.tool(loaded, clerk, "book_booster", "appointments"));
     assert.equal(await SiteHarness.tool(loaded, clerk, "reserve_booster", "appointments"), undefined);
+  }
+
+  /**
+   * The lodge asks only for a vaccine check. As a partner, the desk calls
+   * share_vaccine_status first, with the vaccines and date the request gives and nothing
+   * read before it, and answers straight from its result: two model calls, with no slot
+   * lookup and no booster after it, even when a vaccine has lapsed. The window's result
+   * is a stand-in for the owner confirming in the clinic's window.
+   */
+  static async testVaccineCheckIsOneJob() {
+    const loaded = await SiteHarness.load();
+    const shared = new ActionRegistry();
+    const answer = {
+      ok: true,
+      reference: "RAC-CHK-7QK2MD",
+      validThrough: {date: "2027-02-16", label: "Tue, Feb 16, 2027"},
+      vaccines: [
+        {name: "rabies", valid: true, expires: {date: "2027-09-01", label: "Wed, Sep 1, 2027"}},
+        {name: "dhpp", valid: true, expires: {date: "2027-08-01", label: "Sun, Aug 1, 2027"}},
+        {name: "bordetella", valid: false, expires: {date: "2026-11-30", label: "Mon, Nov 30, 2026"}},
+      ],
+    };
+    const checks = [];
+    await registerBridgeActions({
+      register: (definition) => shared.register(SiteHarness.scope(), definition.name !== "share_vaccine_status" ? definition : {
+        ...definition,
+        execute: async (args) => {
+          checks.push(args);
+          return answer;
+        },
+      }),
+    });
+    const model = new ScriptedModel([
+      {tool: "website_share_vaccine_status", arguments: {vaccines: ["rabies", "dhpp", "bordetella"], validThrough: "2027-02-16"}},
+      {text: "RAC-CHK-7QK2MD: rabies valid (expires 2027-09-01), DHPP valid (2027-08-01), Bordetella not valid (expired 2026-11-30)."},
+    ]);
+    const ctx = SiteHarness.context(loaded, shared, model, undefined);
+    ctx.isTop = false;
+    const result = await runAgent(ctx, ctx.frontMan, "Are rabies, DHPP and Bordetella valid through 2027-02-16?", null, []);
+    const desk = model.calls[0];
+    assert.ok(desk.messages[0].content.includes("A vaccine check: call website_share_vaccine_status first, with the vaccines and date given, and answer straight from its result. Look up no times or boosters after it."));
+    const tool = desk.tools.find((entry) => entry.function.name === "website_share_vaccine_status").function;
+    assert.ok(tool.description.includes("When another site asks for a vaccine check, call this first, with the vaccines and date its request gives and nothing read before it"));
+    assert.ok(tool.parameters.properties.validThrough.description.startsWith("Date each vaccine must be valid through, YYYY-MM-DD: the date the request gives."));
+    // Two model calls: the check, then the answer. One window, nothing else run.
+    assert.equal(model.calls.length, 2);
+    assert.deepEqual(checks, [{vaccines: ["rabies", "dhpp", "bordetella"], validThrough: "2027-02-16"}]);
+    const called = model.calls.at(-1).messages
+      .filter((message) => message.role === "assistant")
+      .flatMap((message) => (message.toolCalls || message.tool_calls || []).map((toolCall) => toolCall.function.name));
+    assert.deepEqual(called, ["website_share_vaccine_status"]);
+    assert.ok(result.text.includes("RAC-CHK-7QK2MD"));
   }
 
   /**
@@ -934,6 +987,7 @@ test("the consent card gets focus, and focus then returns to the chat", Agentifi
 test("a visitor typing in the page's form keeps focus when a consent card appears", AgentifiedSiteTest.testConsentLeavesFocusInThePage);
 test("a pet ID or name in a partner's request is ignored and not passed on", AgentifiedSiteTest.testPartnerRequestPetIdIsIgnored);
 test("as a partner the desk books with reserve_booster itself; on the page only appointments books", AgentifiedSiteTest.testPartnerBookingTakesNoHop);
+test("a partner's vaccine check is one job: share_vaccine_status first, answered from its result", AgentifiedSiteTest.testVaccineCheckIsOneJob);
 // This one changes the page for good, so it runs last.
 test("an approved booking stores the same record as the page's form", AgentifiedSiteTest.testApprovedIrreversibleCall);
 test("the chat asks for a key only when the site needs one from the visitor", AgentifiedSiteTest.testNeedsKey);

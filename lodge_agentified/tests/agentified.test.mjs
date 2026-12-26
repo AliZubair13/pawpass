@@ -603,6 +603,41 @@ class AgentifiedSiteTest {
   }
 
   /**
+   * The visitor agrees to a clinic check. front_desk sends care_coordinator the vaccine
+   * check alone, with the check-out date; care_coordinator calls the clinic at once, with
+   * no lodge read first, and asks only whether the vaccines are valid: no booster times,
+   * even "if lapsed". Four lodge model calls, and the clinic's window opens after two of
+   * them and the clinic desk's first.
+   */
+  static async testVaccineCheckIsSentAlone() {
+    const loaded = await SiteHarness.load();
+    const registry = await SiteHarness.registry();
+    SiteHarness.fillDraft();
+    const before = SiteHarness.snapshot();
+    const model = new ScriptedModel([
+      {tool: "care_coordinator", arguments: {request: "Check rabies, DHPP and Bordetella valid through 2027-02-16."}},
+      {tool: CLINIC_TOOL, arguments: {request: "Are rabies, DHPP and Bordetella valid through 2027-02-16?"}},
+      {text: "Riverside Animal Clinic (RAC-CHK-7QK2MD): rabies valid to 2027-09-01, DHPP valid to 2027-08-01, Bordetella not valid, expired 2026-11-30."},
+      {text: "The clinic says Max's Bordetella expired on Mon, Nov 30, 2026. Would you like me to look for a booster?"},
+    ]);
+    const ctx = SiteHarness.context(loaded, registry, model, SiteHarness.approve);
+    const requests = AgentifiedSiteTest.standInClinic(ctx, ["RAC-CHK-7QK2MD: rabies valid (2027-09-01), DHPP valid (2027-08-01), Bordetella not valid (2026-11-30)."]);
+    ctx.history = [
+      {role: "assistant", content: "I can check Max's vaccines with Riverside Animal Clinic. A window from the clinic will ask you for his pet ID."},
+    ];
+    await runAgent(ctx, "front_desk", "Yes, please check with the clinic.", null, []);
+    const coordinator = model.calls[1].messages[0].content;
+    assert.ok(coordinator.includes("Each request to it does one job: a vaccine check, booster times or one booking. Never add another, such as \"if lapsed, list slots\"."));
+    assert.equal(model.calls.length, 4);
+    assert.deepEqual(AgentifiedSiteTest.calledTools(model.calls[2]), [CLINIC_TOOL]);
+    assert.equal(requests.length, 1);
+    assert.match(requests[0].text, /valid through 2027-02-16/);
+    assert.doesNotMatch(requests[0].text, /slot|times|booster|book/i);
+    assert.deepEqual(AgentifiedSiteTest.calledTools(model.calls.at(-1)), ["care_coordinator"]);
+    assert.deepEqual(SiteHarness.snapshot(), before);
+  }
+
+  /**
    * Booster, first message: after the clinic found Max's Bordetella lapsing before
    * check-out, the visitor agrees to a booster. front_desk asks care_coordinator for the
    * free times only, care_coordinator asks the clinic for times (a read: no window, no
@@ -627,7 +662,7 @@ class AgentifiedSiteTest {
     ];
     const result = await runAgent(ctx, "front_desk", "Yes, please get him a Bordetella booster.", null, []);
     const field = model.calls[0].tools.find((tool) => tool.function.name === "care_coordinator").function.description;
-    assert.ok(field.includes("A booster takes two visitor messages: first its free times, then, once the visitor picks one, the booking of that slotId."));
+    assert.ok(field.includes("One job per request: a vaccine check alone; booster times only in a later message, once the visitor asks for a booster; then, once they pick one, the booking of that slotId."));
     assert.ok(model.calls[0].messages[0].content.includes("for a failed one, if agreed, show its booster times as choices; book the pick next message."));
     const coordinator = model.calls[1].messages[0].content;
     assert.ok(coordinator.includes("Times: ask for that vaccine's free booster times after today and on or before the day before check-in, and book nothing."));
@@ -674,7 +709,7 @@ class AgentifiedSiteTest {
     await runAgent(ctx, "front_desk", "Mon, Feb 8 at 10:00 please.", null, []);
     assert.equal(model.calls.length, 5);
     const coordinator = model.calls[1].messages[0].content;
-    assert.ok(coordinator.includes("Only to book a booster slot the visitor picked, call the clinic at once instead."));
+    assert.ok(coordinator.includes("When your request gives what the partner needs, such as a vaccine check with its date or a picked slotId, call the partner at once."));
     assert.ok(coordinator.includes("If the clinic times out or its result is unknown, never ask it again"));
     // care_coordinator's first and only tool call is the clinic, with the picked slot.
     assert.deepEqual(AgentifiedSiteTest.calledTools(model.calls[2]), [CLINIC_TOOL]);
@@ -1174,6 +1209,7 @@ test("\"Feb 12 to 16\" becomes 2027-02-12 to 2027-02-16 from today in get_lodge_
 test("a full night is named from check_availability before any update_draft", AgentifiedSiteTest.testFullNightIsNamedBeforeTheDraft);
 test("unknown vaccines lead to the clinic through care_coordinator, not to a form with date fields", AgentifiedSiteTest.testUnknownVaccinesGoToTheClinic);
 test("a pet ID typed in the lodge chat never reaches a partner request", AgentifiedSiteTest.testPetIdNeverReachesAPartner);
+test("the vaccine check goes to the clinic alone, with no booster times", AgentifiedSiteTest.testVaccineCheckIsSentAlone);
 test("booster, first message: only the clinic's free times, nothing booked", AgentifiedSiteTest.testBoosterTimesComeFirst);
 test("booster, second message: the picked slot is booked and recorded as a pending booster", AgentifiedSiteTest.testPickedBoosterSlotIsBookedAndRecorded);
 test("a hold is refused while a vaccine fails with no pending booster", AgentifiedSiteTest.testHoldRefusedWhileAVaccineFails);
