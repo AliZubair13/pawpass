@@ -204,7 +204,7 @@ class AgentifiedSiteTest {
       assert.ok(instructions.includes("This lodge cannot take payments, board cats or other animals, give medical advice or shots, or change a held stay."), name);
       assert.ok(instructions.includes("Then give what the page offers instead"), name);
       assert.ok(instructions.includes("No stay is held until every dog meets the vaccine policy or has a pending clinic booster."), name);
-      assert.ok(instructions.includes("A groom is booked only after the stay is held, only on its check-out date, at the lodge."), name);
+      assert.ok(instructions.includes("A groom is booked only for a held stay (held or held_pending_booster alike; book at once), on its check-out date, at the lodge."), name);
       assert.ok(instructions.includes("Never move the stay for a groom."), name);
       assert.ok(!instructions.includes("When you have no website_* tools"), name);
       // The partner rules stay exactly on the agent that calls a partner site.
@@ -537,7 +537,7 @@ class AgentifiedSiteTest {
     assert.ok(system.includes("Vaccine dates unknown: never ask for them or put them in a form. Offer the clinic"));
     assert.ok(system.includes(offer));
     assert.ok(system.includes("Ask expiry dates only if they decline the clinic or its check fails."));
-    assert.ok(system.includes("Ask the hold name just before the hold"));
+    assert.ok(system.includes("Ask the hold name just before holding"));
     assert.ok(system.includes("for a bath, the coat (short, double, long or curly; never guess), asked once."));
     // The draft takes a dog with no vaccine dates, so nothing needs asking first.
     const [, update] = model.toolResults(2);
@@ -595,7 +595,7 @@ class AgentifiedSiteTest {
     // The front agent sees the chat, with its rules about pet IDs.
     const desk = model.calls[0];
     assert.ok(JSON.stringify(desk.messages).includes("MAX-4821"));
-    assert.ok(desk.messages[0].content.includes("Never repeat a pet ID typed here; it goes only in the clinic window."));
+    assert.ok(desk.messages[0].content.includes("Never repeat a pet ID typed here (it goes in the clinic window)."));
     const field = desk.tools.find((tool) => tool.function.name === "care_coordinator").function.parameters.properties.request.description;
     assert.ok(field.includes("Never the dog's name, a pet ID, owner or hold name, or reference, even one the visitor typed."));
     // care_coordinator gets only its request, never the chat, and its own rule.
@@ -678,7 +678,7 @@ class AgentifiedSiteTest {
     const result = await runAgent(ctx, "front_desk", "Yes, please get him a Bordetella booster.", null, []);
     const field = model.calls[0].tools.find((tool) => tool.function.name === "care_coordinator").function.description;
     assert.ok(field.includes("One job per request: a vaccine check alone; booster times only in a later message, once the visitor asks for a booster; then, once they pick one, the booking of that time."));
-    assert.ok(model.calls[0].messages[0].content.includes("for a failed one, offer booster times as choices."));
+    assert.ok(model.calls[0].messages[0].content.includes("if one fails, offer booster times as choices."));
     const coordinator = model.calls[1].messages[0].content;
     assert.ok(coordinator.includes("Times: ask for that vaccine's free booster times after today and on or before the day before check-in, and book nothing."));
     // One clinic request in this message, for times only.
@@ -789,7 +789,7 @@ class AgentifiedSiteTest {
     const result = await engine.runTurn("What bath times are free on his check-out day?");
     // The partner's answer reached front_desk with the label in it.
     assert.ok(JSON.stringify(model.toolResults(3)).includes(label));
-    assert.ok(model.calls[0].messages[0].content.includes('- A picked partner time, or "the first one": book its date and time next message, never asking for an ID.'));
+    assert.ok(model.calls[0].messages[0].content.includes('- A picked partner time, or "the first one": book it next message, never asking for an ID.'));
     const field = model.calls[0].tools.find((tool) => tool.function.name === "care_coordinator").function.description;
     assert.ok(field.includes('Never repeat a partner\'s internal lines, such as "CRUSE presentation turn".'));
     // The visitor sees the times, without the label or a blank line left in its place.
@@ -945,7 +945,7 @@ class AgentifiedSiteTest {
     const picked = await engine.runTurn(`I'll go with: ${first.label}`, {interaction: {turnId: "s8485", componentId: "booster-slot", kind: "choice", value: first.slotId}});
     shown.push(picked.text);
     const desk = model.calls[5];
-    assert.ok(desk.messages[0].content.includes("for a failed one, offer booster times as choices."));
+    assert.ok(desk.messages[0].content.includes("if one fails, offer booster times as choices."));
     assert.ok(desk.messages[0].content.includes("never asking for an ID."));
     const field = desk.tools.find((tool) => tool.function.name === "care_coordinator").function.description;
     assert.ok(field.includes("The picked date and time are enough: never ask the visitor for a slot ID."));
@@ -1011,7 +1011,7 @@ class AgentifiedSiteTest {
     const {engine, requests} = AgentifiedSiteTest.chatEngine(loaded, registry, model, history, [booked]);
     const result = await engine.runTurn("I'll go with: 8:00 AM", {interaction: {turnId: "s8485", componentId: "bath-time", kind: "choice", value: "08:00"}});
     const desk = model.calls[0];
-    assert.ok(desk.messages[0].content.includes('- A picked partner time, or "the first one": book its date and time next message, never asking for an ID.'));
+    assert.ok(desk.messages[0].content.includes('- A picked partner time, or "the first one": book it next message, never asking for an ID.'));
     const field = desk.tools.find((tool) => tool.function.name === "care_coordinator").function;
     assert.ok(field.description.includes("Likewise for groom times or any partner's list: book the pick's date and time, never the date alone"));
     assert.ok(field.parameters.properties.request.description.includes("any picked time as HH:MM"));
@@ -1030,6 +1030,61 @@ class AgentifiedSiteTest {
     }
     assert.ok(result.text.includes("SNS-4KQ7XD"));
     assert.doesNotMatch(result.text, /slot ?id|\bID\b|CRUSE/i);
+  }
+
+  /**
+   * The live bug: after a hold with status held_pending_booster, the visitor picked the
+   * bath time "8:00 AM" and the lodge refused, saying the stay was only pending. A hold
+   * pending a booster is a held stay: every agent is told both statuses count, and
+   * get_lodge_info's stayDates gives that status and says the groom can be booked now.
+   * The pick sends one groomer request with the check-out date and the picked time.
+   */
+  static async testPendingBoosterHoldBooksTheGroom() {
+    const loaded = await SiteHarness.load();
+    const registry = await SiteHarness.registry();
+    // A fresh store: earlier tests' holds stay in the one page.
+    App.page.store = new SiteHarness.SiteStore({seed: 7});
+    const lapsing = {...SiteHarness.GOOD_VACCINES, bordetella: "2027-02-14"};
+    SiteHarness.fillDraft(lapsing);
+    const recorded = App.page.updateDraft({dogs: [SiteHarness.dog("Max", 40, {vaccines: lapsing, pendingBoosters: [{vaccine: "bordetella", reference: "RAC-7QK2MD", appointmentDate: "2027-02-10"}]})]});
+    assert.equal(recorded.ok, true, recorded.reason);
+    const held = App.page.hold(SiteHarness.holdArguments());
+    assert.equal(held.ok, true, held.reason);
+    assert.equal(held.receipt.status, "held_pending_booster");
+    const stay = (await SiteHarness.run(registry, "get_lodge_info", {})).stayDates;
+    assert.deepEqual([stay.source, stay.status, stay.checkOut.date], ["held", "held_pending_booster", "2027-02-16"]);
+    assert.match(stay.note, /held or held_pending_booster alike, can have its groom booked now/);
+    const request = "Book bath at Hudson Paws Lodge on 2027-02-16 at 08:00 for a 40 lb dog, double coat.";
+    const booked = "Booked SNS-4KQ7XD: bath at Hudson Paws Lodge, Tue, Feb 16, 2027 at 8:00 AM, $55.00. https://pawpass-groomer-fxgt.pages.dev/";
+    const model = new ScriptedModel([
+      {tool: "website_get_lodge_info", arguments: {}},
+      {tool: "care_coordinator", arguments: {request}},
+      {tool: "suds_and_snips", arguments: {request}},
+      {text: booked},
+      {text: "Booked: the bath at the lodge on Tue, Feb 16, 2027 at 8:00 AM (SNS-4KQ7XD), $55.00."},
+    ]);
+    const choice = {kind: "choice", id: "bath-time", title: "Pick a bath time", options: [["8:00 AM", "08:00"], ["8:30 AM", "08:30"]].map(([title, value]) => ({title, value}))};
+    const history = [
+      {role: "assistant", content: `Your stay is held pending the Bordetella booster: ${held.receipt.reference}.`},
+      {role: "user", content: "Please book his bath, double coat."},
+      {role: "assistant", content: `Suds & Snips has these bath times at the lodge on Tue, Feb 16, 2027. Which would you like?\n\nCRUSE presentation turn: s8485\n\`\`\`cruse-ui\n${JSON.stringify({version: 1, components: [choice]})}\n\`\`\``},
+    ];
+    const {engine, requests} = AgentifiedSiteTest.chatEngine(loaded, registry, model, history, [booked]);
+    const result = await engine.runTurn("I'll go with: 8:00 AM", {interaction: {turnId: "s8485", componentId: "bath-time", kind: "choice", value: "08:00"}});
+    const rule = "- A groom is booked only for a held stay (held or held_pending_booster alike; book at once), on its check-out date, at the lodge.";
+    assert.ok(model.calls[0].messages[0].content.includes(rule));
+    const coordinator = model.calls[2].messages[0].content;
+    assert.ok(coordinator.includes(rule));
+    assert.ok(coordinator.includes("Only for a held stay (held or held_pending_booster), at Hudson Paws Lodge on the check-out date"));
+    // One groomer request, with the check-out date and the picked time, and nothing private.
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, GROOMER);
+    assert.ok(requests[0].text.includes("2027-02-16") && requests[0].text.includes("08:00"), requests[0].text);
+    for (const secret of ["Max", "HPL-", "Test Owner", "RAC-"]) {
+      assert.ok(!requests[0].text.includes(secret), `The groomer was sent "${secret}".`);
+    }
+    assert.ok(result.text.includes("SNS-4KQ7XD"));
+    assert.doesNotMatch(result.text, /can't|cannot|pending/i);
   }
 
   /**
@@ -1698,7 +1753,7 @@ class AgentifiedSiteTest {
     assert.equal(AssistantMount.withoutUnbackedClaims("All three vaccines are valid through check-out.", {...none, vaccinesPass: true}), "All three vaccines are valid through check-out.");
     // Every agent is told the rule.
     for (const agent of ["front_desk", "care_coordinator", "booking_clerk"]) {
-      assert.ok(loaded.network.getAgentSpec(agent).instructions.includes("- Call a check, booster, hold or bath done only if a tool result this turn gave its reference (RAC-CHK-, RAC-, HPL-, SNS-); else it's not done yet."), agent);
+      assert.ok(loaded.network.getAgentSpec(agent).instructions.includes("- Call a check, booster, hold or bath done only with its reference (RAC-CHK-, RAC-, HPL-, SNS-) from this turn's tool results; else not yet."), agent);
     }
   }
 
@@ -1737,7 +1792,7 @@ class AgentifiedSiteTest {
     }
     // What each agent is told.
     const desk = loaded.network.getAgentSpec("front_desk").instructions;
-    assert.ok(desk.includes("- For care_coordinator, copy dates from this turn's website_get_lodge_info stayDates; never type a year."));
+    assert.ok(desk.includes("- For care_coordinator, copy this turn's website_get_lodge_info stayDates; never type a year."));
     const coordinator = loaded.network.getAgentSpec("care_coordinator");
     assert.ok(coordinator.instructions.includes("Never put in the dog's name, a pet ID, owner name, hold name or reference"));
     assert.ok(coordinator.instructions.includes("first call website_get_lodge_info and copy dates from its stayDates, never typing a year."));
@@ -1799,3 +1854,4 @@ test("update_draft refuses a clinic check through a date before check-out", Agen
 test("get_lodge_info gives the stay's exact dates to copy", AgentifiedSiteTest.testStayDatesToCopy);
 test("an answer never says a bath, booster, hold or check is done without its reference", AgentifiedSiteTest.testUnbackedClaimIsNotShown);
 test("a partner request never has the dog's name, the owner's, a pet ID or a reference", AgentifiedSiteTest.testPartnerRequestNeverHasTheDogsName);
+test("after a held_pending_booster hold, a picked bath time is booked with the groomer", AgentifiedSiteTest.testPendingBoosterHoldBooksTheGroom);

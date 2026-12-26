@@ -292,7 +292,7 @@ export class App {
    * requests instead of typing a year: the draft's dates once it has a check-out date,
    * otherwise the latest held stay's. Vaccines must be valid through the check-out date.
    *
-   * :return: {source: "draft" or "held", reference (held only), checkIn, checkOut,
+   * :return: {source: "draft" or "held", reference and status (held only), checkIn, checkOut,
    *   vaccinesValidThrough, note}, or null when there is no stay yet.
    */
   stayDates() {
@@ -302,7 +302,7 @@ export class App {
     if (draft !== null && draft.checkIn && draft.checkOut) {
       stay = { source: "draft", checkIn: draft.checkIn, checkOut: draft.checkOut };
     } else if (held) {
-      stay = { source: "held", reference: held.reference, checkIn: held.checkIn.date ?? held.checkIn, checkOut: held.checkOut.date ?? held.checkOut };
+      stay = { source: "held", reference: held.reference, status: held.status, checkIn: held.checkIn.date ?? held.checkIn, checkOut: held.checkOut.date ?? held.checkOut };
     }
     if (stay === null) {
       return null;
@@ -312,7 +312,8 @@ export class App {
       checkIn: SiteStore.dated(stay.checkIn),
       checkOut: SiteStore.dated(stay.checkOut),
       vaccinesValidThrough: stay.checkOut,
-      note: "Copy these dates exactly, as YYYY-MM-DD, into partner requests: vaccines checked through vaccinesValidThrough, a groom on checkOut. Never type a year from memory.",
+      note: "Copy these dates exactly, as YYYY-MM-DD, into partner requests: vaccines checked through vaccinesValidThrough, a groom on checkOut. Never type a year from memory." +
+        (stay.source === "held" ? " A held stay, held or held_pending_booster alike, can have its groom booked now." : ""),
     };
   }
 
