@@ -209,12 +209,19 @@ class BridgeActionsTest {
       {vaccines: ["rabies", "rabies"], validThrough: "2027-01-08"},
       {vaccines: ["flu"], validThrough: "2027-01-08"},
       {vaccines: ["rabies"], validThrough: "2027-02-30"},
+      {vaccines: ["bordetella"], validThrough: "2025-02-16"},
+      {vaccines: ["bordetella"], validThrough: SiteStore.addDays(BridgeActionsTest.today(), -1)},
     ]) {
       const { result, page } = BridgeActionsTest.openWindow(write, args);
       assert.equal(result.ok, false, JSON.stringify(args));
       assert.ok(result.reason);
       assert.equal(page.body.children.length, 0, "A window opened for a refused request.");
     }
+    // A wrong year, such as 2025 for a stay that ends in 2027, is refused with its reason,
+    // so a lodge never reads "valid" for a date already past.
+    const { result } = BridgeActionsTest.openWindow(write, {vaccines: ["bordetella"], validThrough: "2025-02-16"});
+    assert.equal(result.field, "validThrough");
+    assert.match(result.reason, /2025-02-16 .* is before today, .*Check the year/);
   }
 
   /**
@@ -290,6 +297,8 @@ class BridgeActionsTest {
       `${listing.days.find((day) => day.open).date}T10:15`,
       taken.slotId,
       "tomorrow at ten",
+      `${SiteStore.addDays(today, -1)}T10:00`,
+      "2025-02-08T10:00",
     ];
     for (const slotId of cases) {
       const args = {slotId: slotId, vaccine: "rabies"};
@@ -299,6 +308,10 @@ class BridgeActionsTest {
       assert.equal(result.reason, expected.reason);
       assert.equal(page.body.children.length, 0, `A window opened for ${slotId}.`);
     }
+    // A past date given as a date and time is refused too, naming today and the year.
+    const { result } = BridgeActionsTest.openWindow(write, {date: "2025-02-08", time: "10:00", vaccine: "bordetella"});
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /2025-02-08 .* is in the past: today is .*Check the year/);
   }
 
   /**
@@ -425,7 +438,7 @@ class BridgeActionsTest {
     const today = "2026-12-24";
     const slots = store.publicSlots({today: today, days: 14}).days.flatMap((day) => day.available);
     const booking = store.bookAppointment({today: today, slotId: slots[0].slotId, petId: "COOPER-3390", ownerLastName: "Patel", vaccines: ["dhpp"]});
-    const check = store.shareVaccineStatus({petId: "COOPER-3390", ownerLastName: "Patel", vaccines: ["dhpp"], validThrough: "2027-06-12"});
+    const check = store.shareVaccineStatus({today: today, petId: "COOPER-3390", ownerLastName: "Patel", vaccines: ["dhpp"], validThrough: "2027-06-12"});
     assert.notEqual(check.reference.slice(8), booking.reference.slice(4));
     // The booking renewed DHPP from the visit.
     assert.equal(check.vaccines[0].valid, true);

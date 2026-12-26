@@ -137,7 +137,7 @@ class SiteActions {
           validThrough: {
             type: "string",
             format: "date",
-            description: "Date each vaccine must be valid through, YYYY-MM-DD, worked out from today's date in website_open_slots. Never ask the visitor to type this format.",
+            description: "Date each vaccine must be valid through, YYYY-MM-DD, today or later, worked out from today's date in website_open_slots. A date before today is refused. Never ask the visitor to type this format.",
           },
         },
       },

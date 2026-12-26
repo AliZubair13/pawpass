@@ -44,7 +44,7 @@ export class VaccineStatusWindow {
           validThrough: {
             type: "string",
             format: "date",
-            description: "Date each vaccine must be valid through, YYYY-MM-DD: the date the request gives. Only when it gives none, work it out from today's date in website_open_slots. Never ask the visitor to type this format.",
+            description: "Date each vaccine must be valid through, YYYY-MM-DD, today or later: the date the request gives. A date before today is refused. Only when it gives none, work it out from today's date in website_open_slots. Never ask the visitor to type this format.",
           },
         },
       },
@@ -61,11 +61,12 @@ export class VaccineStatusWindow {
    */
   static start(args, context) {
     const store = new SiteStore({ seed: Date.now() % 2147483647 });
-    const check = SiteStore.checkStatusRequest(args);
+    const today = ClinicWindow.today();
+    const check = SiteStore.checkStatusRequest({ ...args, today: today });
     if (!check.ok) {
       return check;
     }
-    return ClinicWindow.open(VaccineStatusWindow.spec(store, args, check), context);
+    return ClinicWindow.open(VaccineStatusWindow.spec(store, args, check, today), context);
   }
 
   /**
@@ -74,9 +75,10 @@ export class VaccineStatusWindow {
    * :param store: A fresh store.
    * :param args: {vaccines, validThrough}.
    * :param check: The passed checkStatusRequest result.
+   * :param today: The date the request was checked on.
    * :return: The spec for ClinicWindow.open.
    */
-  static spec(store, args, check) {
+  static spec(store, args, check, today) {
     return {
       heading: "Share your pet's vaccine status",
       sentence: "We will check the vaccines below against your pet's record and share only whether each is valid through the date, and when it expires.",
@@ -86,7 +88,7 @@ export class VaccineStatusWindow {
         ["Shared with the chat", "Valid or not, and the expiry date, for each vaccine, with a reference"],
       ],
       confirmLabel: "Share vaccine status",
-      submit: VaccineStatusWindow.submit.bind(null, store, args),
+      submit: VaccineStatusWindow.submit.bind(null, store, args, today),
       done: VaccineStatusWindow.doneLines,
       result: VaccineStatusWindow.result,
     };
@@ -97,15 +99,17 @@ export class VaccineStatusWindow {
    *
    * :param store: The window's store.
    * :param args: {vaccines, validThrough}.
+   * :param today: The date the request was checked on.
    * :param details: {petId, ownerLastName} from the form.
    * :return: The store's shareVaccineStatus result, or a refusal.
    */
-  static submit(store, args, details) {
+  static submit(store, args, today, details) {
     return store.shareVaccineStatus({
       petId: details.petId,
       ownerLastName: details.ownerLastName,
       vaccines: args.vaccines,
       validThrough: args.validThrough,
+      today: today,
     });
   }
 

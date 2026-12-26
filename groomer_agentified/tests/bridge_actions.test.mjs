@@ -208,6 +208,14 @@ class BridgeActionsTest {
       assert.notEqual(result.field, "dogName");
       assert.equal(page.body.children.length, 0, `A window opened for ${JSON.stringify(args)}.`);
     }
+    // A past date, such as a wrong year, is refused before any window, naming today.
+    for (const date of [SiteStore.addDays(today, -1), "2025-02-16"]) {
+      const { result, page } = BridgeActionsTest.openWindow(write, {...valid, date: date, time: "09:00"});
+      assert.equal(result.ok, false, date);
+      assert.equal(result.field, "slotId");
+      assert.match(result.reason, new RegExp(`^${date} .* is in the past: today is ${today} .*Check the year`));
+      assert.equal(page.body.children.length, 0, `A window opened for ${date}.`);
+    }
   }
 
   /**

@@ -80,7 +80,7 @@ class SiteActions {
   static getLodgeInfoAction() {
     return {
       name: "get_lodge_info",
-      description: "Read today's date with its weekday, the lodge's catalog (room sizes by weight and nightly rates, suite, peak periods, add-ons, multi-dog discount, deposit, stay limits), the vaccine policy, the bookable check-in dates, rooms left per size for the next 30 nights, the draft booking with its version, the stays held in this page, and the partner sites with their links. Changes nothing. Call it first in each turn that needs today's date, such as to turn \"Feb 12\" or \"next Friday\" into YYYY-MM-DD, and before you change the draft or hold it.",
+      description: "Read today's date with its weekday, the lodge's catalog (room sizes by weight and nightly rates, suite, peak periods, add-ons, multi-dog discount, deposit, stay limits), the vaccine policy, the bookable check-in dates, rooms left per size for the next 30 nights, stayDates (exact dates to copy into partner requests), the draft booking with its version, the stays held in this page, and the partner sites with their links. Changes nothing. Call it first in each turn that needs today's date, such as to turn \"Feb 12\" or \"next Friday\" into YYYY-MM-DD, and before you change the draft or hold it.",
       effect: "read",
       inputSchema: {
         type: "object",
@@ -196,14 +196,10 @@ class SiteActions {
    */
   static updateDraftAction() {
     const vaccineIds = SiteStore.VACCINES.map((vaccine) => vaccine.id);
-    const expiry = (name) => ({
-      type: "string",
-      format: "date",
-      description: `${name} expiry date, YYYY-MM-DD. Leave out when unknown.`,
-    });
+    const date = {type: "string", format: "date"};
     return {
       name: "update_draft",
-      description: "Fill in or change the draft booking on the page: any of the stay dates, the name the stay is held under, and the dogs. Call it only when the visitor asks to book or change the booking, or to record what the clinic reported for them. Before writing dates or dogs, check rooms with website_check_availability: if a night is full, write nothing until the visitor picks other dates. Dogs replace the whole list, so send every dog with all its details, from the draft in website_get_lodge_info plus the change. Record vaccine expiry dates from the certificate or the clinic, and a pending booster only from a clinic booking the owner confirmed. The page checks everything and changes nothing when it refuses. Returns the draft with its new version.",
+      description: "Fill in or change the draft booking on the page: stay dates, hold name, dogs. Call it only when the visitor asks to book or change the booking, or to record what the clinic reported for them. Before writing dates or dogs, check rooms with website_check_availability; if a night is full, write nothing until the visitor picks. Dogs replace the whole list: send every dog with all its details, from the draft in website_get_lodge_info plus the change. Vaccine expiry dates come from the certificate, or from the clinic with its clinicCheck; a pending booster only from a clinic booking the owner confirmed. Returns the draft with its new version.",
       effect: "write",
       inputSchema: {
         type: "object",
@@ -235,21 +231,28 @@ class SiteActions {
                 vaccines: {
                   type: "object",
                   additionalProperties: false,
-                  description: "Expiry dates from the vaccine certificate or the clinic.",
-                  properties: Object.fromEntries(SiteStore.VACCINES.map((vaccine) => [vaccine.id, expiry(vaccine.name)])),
+                  description: "Expiry dates, YYYY-MM-DD, from the certificate or the clinic. Leave out unknown ones.",
+                  properties: Object.fromEntries(vaccineIds.map((id) => [id, date])),
+                },
+                clinicCheck: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["reference", "validThrough"],
+                  description: "The clinic's vaccine check result: its RAC-CHK- reference and the date it checked through, which must be the check-out date or later.",
+                  properties: {reference: {type: "string", maxLength: 14}, validThrough: date},
                 },
                 pendingBoosters: {
                   type: "array",
                   maxItems: SiteStore.VACCINES.length,
-                  description: "Boosters booked at Riverside Animal Clinic for a vaccine that would lapse, from the clinic's booking result.",
+                  description: "Boosters booked at the clinic for a vaccine that would lapse: the vaccine, the RAC- reference and the appointment date, from the clinic's booking result.",
                   items: {
                     type: "object",
                     additionalProperties: false,
                     required: ["vaccine", "reference", "appointmentDate"],
                     properties: {
-                      vaccine: {type: "string", enum: vaccineIds, description: "The vaccine the booster renews."},
-                      reference: {type: "string", maxLength: 10, description: "The clinic's booking reference, such as RAC-7QK2MD."},
-                      appointmentDate: {type: "string", format: "date", description: "The booster appointment's date, YYYY-MM-DD."},
+                      vaccine: {type: "string", enum: vaccineIds},
+                      reference: {type: "string", maxLength: 10},
+                      appointmentDate: date,
                     },
                   },
                 },

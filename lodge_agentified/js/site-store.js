@@ -139,6 +139,13 @@ export class SiteStore {
   static BOOSTER_REFERENCE = /^RAC-[A-Z0-9]{6}$/;
 
   /**
+   * A vaccine check shared by Riverside Animal Clinic, such as "RAC-CHK-7QK2MD". A dog's
+   * clinicCheck keeps it with the date the clinic checked through, which must cover the
+   * stay's check-out date.
+   */
+  static CHECK_REFERENCE = /^RAC-CHK-[A-Z0-9]{6}$/;
+
+  /**
    * The booster appointment must be at least this many days before check-in.
    */
   static BOOSTER_LEAD_DAYS = 1;
@@ -577,6 +584,68 @@ export class SiteStore {
       const boosters = SiteStore.checkPendingBoosters(dog.pendingBoosters, `${at}.pendingBoosters`);
       if (boosters) {
         return boosters;
+      }
+    }
+    if (dog.clinicCheck !== undefined && dog.clinicCheck !== null) {
+      const check = SiteStore.checkClinicCheckShape(dog.clinicCheck, `${at}.clinicCheck`);
+      if (check) {
+        return check;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Check the shape of a dog's clinic vaccine check: {reference, validThrough}, with a
+   * reference such as "RAC-CHK-7QK2MD" and the date the clinic checked through. Whether
+   * that date covers the stay is checked against the draft (checkClinicChecks).
+   *
+   * :param check: The clinic check.
+   * :param field: The field prefix for a refusal, such as "dogs[0].clinicCheck".
+   * :return: A refusal, or null when it is well formed.
+   */
+  static checkClinicCheckShape(check, field) {
+    if (typeof check !== "object" || Array.isArray(check)) {
+      return SiteStore.refusal("A clinic check needs the clinic's reference and the date it checked through.", field);
+    }
+    const reference = typeof check.reference === "string" ? check.reference.trim().toUpperCase() : "";
+    if (!SiteStore.CHECK_REFERENCE.test(reference)) {
+      return SiteStore.refusal(
+        "A clinic check reference looks like RAC-CHK-7QK2MD: copy it from the clinic's result.", `${field}.reference`);
+    }
+    if (!SiteStore.isDate(check.validThrough)) {
+      return SiteStore.refusal(
+        "Give the date the clinic checked the vaccines through, YYYY-MM-DD, from its result.", `${field}.validThrough`);
+    }
+    return null;
+  }
+
+  /**
+   * Check that each clinic check being written covers the stay: the clinic must have
+   * checked through the check-out date or later. A check through an earlier date, such
+   * as a wrong year, says nothing about the stay, so it is refused and nothing is written.
+   *
+   * :param dogs: The dogs being written, already checked.
+   * :param checkOut: The draft's check-out date after the change, or null.
+   * :return: A refusal, or null.
+   */
+  static checkClinicChecks(dogs, checkOut) {
+    for (let index = 0; index < (dogs ?? []).length; index += 1) {
+      const check = dogs[index].clinicCheck;
+      if (check === undefined || check === null) {
+        continue;
+      }
+      const field = `dogs[${index}].clinicCheck.validThrough`;
+      if (!SiteStore.isDate(checkOut)) {
+        return SiteStore.refusal(
+          "Write the stay's check-out date before recording a clinic check, then ask the clinic to check through it.", field);
+      }
+      if (check.validThrough < checkOut) {
+        return SiteStore.refusal(
+          `Dog ${index + 1}'s clinic check is only through ${check.validThrough} (${SiteStore.dateLabel(check.validThrough)}), ` +
+          `before check-out, ${checkOut} (${SiteStore.dateLabel(checkOut)}). Nothing was written and the vaccines are not ` +
+          `confirmed. Ask the clinic again to check through the check-out date, ${checkOut}, copied from ` +
+          "stayDates in website_get_lodge_info.", field);
       }
     }
     return null;
@@ -1162,6 +1231,9 @@ export class SiteStore {
           reference: booster.reference.trim().toUpperCase(),
           appointmentDate: booster.appointmentDate,
         })),
+        clinicCheck: dog.clinicCheck
+          ? { reference: dog.clinicCheck.reference.trim().toUpperCase(), validThrough: dog.clinicCheck.validThrough }
+          : null,
       })),
     };
   }
@@ -1177,6 +1249,10 @@ export class SiteStore {
     const problem = SiteStore.checkDraftFields(fields);
     if (problem) {
       return problem;
+    }
+    const covered = SiteStore.checkClinicChecks(fields.dogs, fields.checkOut ?? null);
+    if (covered) {
+      return covered;
     }
     this.version += 1;
     this.draft = { ...SiteStore.normalizeDraft(fields), version: this.version };
@@ -1207,6 +1283,11 @@ export class SiteStore {
       return problem;
     }
     const current = this.draft;
+    const checkOut = fields.checkOut !== undefined ? fields.checkOut : current.checkOut;
+    const covered = SiteStore.checkClinicChecks(fields.dogs, checkOut);
+    if (covered) {
+      return covered;
+    }
     this.version += 1;
     this.draft = {
       ...SiteStore.normalizeDraft({ ...current, ...fields }),

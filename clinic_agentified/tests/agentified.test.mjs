@@ -913,7 +913,7 @@ class AgentifiedSiteTest {
     assert.ok(desk.messages[0].content.includes("A vaccine check: call website_share_vaccine_status first, with the vaccines and date given, and answer straight from its result. Look up no times or boosters after it."));
     const tool = desk.tools.find((entry) => entry.function.name === "website_share_vaccine_status").function;
     assert.ok(tool.description.includes("When another site asks for a vaccine check, call this first, with the vaccines and date its request gives and nothing read before it"));
-    assert.ok(tool.parameters.properties.validThrough.description.startsWith("Date each vaccine must be valid through, YYYY-MM-DD: the date the request gives."));
+    assert.ok(tool.parameters.properties.validThrough.description.startsWith("Date each vaccine must be valid through, YYYY-MM-DD, today or later: the date the request gives. A date before today is refused."));
     // Two model calls: the check, then the answer. One window, nothing else run.
     assert.equal(model.calls.length, 2);
     assert.deepEqual(checks, [{vaccines: ["rabies", "dhpp", "bordetella"], validThrough: "2027-02-16"}]);

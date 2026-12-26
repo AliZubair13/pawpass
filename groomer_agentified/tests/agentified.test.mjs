@@ -190,7 +190,7 @@ class AgentifiedSiteTest {
       assert.ok(instructions.includes('A date without a year, such as "Feb 15", is the next one on or after today.'));
     }
     assert.ok(front.instructions.includes("Do not ask the visitor to confirm an irreversible action"));
-    assert.ok(front.instructions.includes("never ask for or repeat a dog's name: say the groomer's window will ask the owner for it."));
+    assert.ok(front.instructions.includes("never ask for or repeat a dog's name, even one it contains: say the groomer's window will ask the owner for it."));
     assert.ok(!front.instructions.includes("Partner tools ask another site's assistant"), "The groomer calls no partner site.");
     assert.equal(loaded.manifest.peer_policy.mode, "closed");
     assert.deepEqual(loaded.manifest.allowed_peers, []);
@@ -818,6 +818,37 @@ class AgentifiedSiteTest {
   }
 
   /**
+   * A partner request with a wrong year, such as 2025, gets the groomer's refusal from
+   * its own rules, before any window, and no SNS- reference. The desk and bookings are
+   * told to say a groom is booked only with its SNS- reference, and the desk never
+   * repeats a dog's name a request contains.
+   */
+  static async testPartnerPastDateIsRefused() {
+    const loaded = await SiteHarness.load();
+    const shared = new ActionRegistry();
+    await registerBridgeActions({register: (definition) => shared.register(SiteHarness.scope(), definition)});
+    const request = "Book bath at Hudson Paws Lodge on 2025-02-16 at 08:00 for a 58 lb dog, double coat.";
+    const groom = {service: "bath", location: "lodge", date: "2025-02-16", time: "08:00", weightLb: 58, coat: "double"};
+    const model = new ScriptedModel([
+      {tool: "bookings", arguments: {request}},
+      {tool: "website_book_groom", arguments: groom},
+      {text: "Not booked: 2025-02-16 is in the past."},
+      {text: "Not booked: 2025-02-16 is in the past. Check the year."},
+    ]);
+    const ctx = SiteHarness.context(loaded, shared, model, undefined);
+    ctx.isTop = false;
+    await runAgent(ctx, ctx.frontMan, request, null, []);
+    const [booking] = model.toolResults(2);
+    assert.equal(booking.result.ok, false);
+    assert.match(booking.result.reason, /^2025-02-16 .* is in the past: today is \d{4}-\d{2}-\d{2} .*Check the year/);
+    assert.doesNotMatch(JSON.stringify(model.toolResults(2)), /SNS-/);
+    const desk = model.calls[0].messages[0].content;
+    assert.ok(desk.includes("- Say a groom is booked only if bookings gave its SNS- reference this turn; else say it is not booked yet."));
+    assert.ok(desk.includes("never ask for or repeat a dog's name, even one it contains"));
+    assert.ok(model.calls[1].messages[0].content.includes("Without an SNS- reference in the result, say it is not booked."));
+  }
+
+  /**
    * The chat asks for a key only when the site uses a real model, does not pay for it,
    * and has no key.
    */
@@ -854,3 +885,4 @@ test("a visitor typing in the page's form keeps focus when a consent card appear
 test("an approved booking stores the same record as the page's form", AgentifiedSiteTest.testApprovedIrreversibleCall);
 test("a partner's request with a date and time reaches book_groom", AgentifiedSiteTest.testPartnerRequestWithATimeBooks);
 test("the chat asks for a key only when the site needs one from the visitor", AgentifiedSiteTest.testNeedsKey);
+test("a partner request with a past date gets the groomer's refusal and no reference", AgentifiedSiteTest.testPartnerPastDateIsRefused);

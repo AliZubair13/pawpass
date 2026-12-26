@@ -268,6 +268,7 @@ export class App {
       catalog: SiteStore.catalog(),
       bookable: { checkIn: { earliest: SiteStore.dated(range.earliest), latest: SiteStore.dated(range.latest) } },
       availability: this.availabilitySummary(today.date),
+      stayDates: this.stayDates(),
       version: this.store.version,
       draft: App.labelDraft(this.store.currentDraft()),
       held: this.store.heldBookings().map((receipt) => ({
@@ -283,6 +284,35 @@ export class App {
         pendingBoosters: receipt.pendingBoosters,
       })),
       partners: SiteStore.PARTNERS.map((partner) => ({ ...partner })),
+    };
+  }
+
+  /**
+   * The exact dates of the stay being worked on, for the assistant to copy into partner
+   * requests instead of typing a year: the draft's dates once it has a check-out date,
+   * otherwise the latest held stay's. Vaccines must be valid through the check-out date.
+   *
+   * :return: {source: "draft" or "held", reference (held only), checkIn, checkOut,
+   *   vaccinesValidThrough, note}, or null when there is no stay yet.
+   */
+  stayDates() {
+    const draft = this.store.currentDraft();
+    const held = this.store.heldBookings().at(-1);
+    let stay = null;
+    if (draft !== null && draft.checkIn && draft.checkOut) {
+      stay = { source: "draft", checkIn: draft.checkIn, checkOut: draft.checkOut };
+    } else if (held) {
+      stay = { source: "held", reference: held.reference, checkIn: held.checkIn.date ?? held.checkIn, checkOut: held.checkOut.date ?? held.checkOut };
+    }
+    if (stay === null) {
+      return null;
+    }
+    return {
+      ...stay,
+      checkIn: SiteStore.dated(stay.checkIn),
+      checkOut: SiteStore.dated(stay.checkOut),
+      vaccinesValidThrough: stay.checkOut,
+      note: "Copy these dates exactly, as YYYY-MM-DD, into partner requests: vaccines checked through vaccinesValidThrough, a groom on checkOut. Never type a year from memory.",
     };
   }
 
@@ -1119,7 +1149,8 @@ export class App {
    * :return: One entry per dog fieldset.
    */
   dogsFromForm() {
-    return [...this.dogsBox.querySelectorAll("fieldset.dog")].map((set) => {
+    const draftDogs = this.store.currentDraft()?.dogs ?? [];
+    return [...this.dogsBox.querySelectorAll("fieldset.dog")].map((set, index) => {
       const weight = set.querySelector('[data-field="weightLb"]').value;
       const vaccines = {};
       for (const input of set.querySelectorAll("[data-vaccine]")) {
@@ -1144,8 +1175,25 @@ export class App {
         addOns: [...set.querySelectorAll("[data-addon]:checked")].map((input) => input.dataset.addon),
         vaccines: vaccines,
         pendingBoosters: pendingBoosters,
+        // The clinic's check stays with the dog while the vaccine dates it gave are unchanged.
+        clinicCheck: App.keptClinicCheck(draftDogs[index], vaccines),
       };
     });
+  }
+
+  /**
+   * Keep a dog's clinic check when the form still has the vaccine dates it came with.
+   *
+   * :param draftDog: The dog at the same place in the draft, or undefined.
+   * :param vaccines: The vaccine dates in the form.
+   * :return: The clinic check, or null.
+   */
+  static keptClinicCheck(draftDog, vaccines) {
+    if (!draftDog?.clinicCheck) {
+      return null;
+    }
+    const same = Object.entries(draftDog.vaccines).every(([id, date]) => (vaccines[id] ?? null) === date);
+    return same ? draftDog.clinicCheck : null;
   }
 
   /**

@@ -109,7 +109,8 @@ You are the assistant on the {site_name} website. You help dog owners with groom
 {next_open_rules}
 How to work:
 - To book a groom, ask the visitor for anything missing (service, location, day and time, the dog's weight and coat), then hand over to bookings at once with every detail in one request, and the dog's name only if the visitor gave it. Ask for the dog's name only when bookings says it needs it. Pass on what it answers.
-- When the request comes from another site's assistant, never ask for or repeat a dog's name: say the groomer's window will ask the owner for it.
+- When the request comes from another site's assistant, never ask for or repeat a dog's name, even one it contains: say the groomer's window will ask the owner for it.
+- Say a groom is booked only if bookings gave its SNS- reference this turn; else say it is not booked yet.
 {cruse_rules}
 """,
             # The website actions this agent calls, each as website_ plus the action's name
@@ -142,7 +143,7 @@ How to work:
 - You cannot see the chat or ask the visitor. When a detail website_book_groom needs is missing, or the time is not free, book nothing and say what is missing, with the free times you found.
 - Call website_open_slots for the service, location and date first, then call website_book_groom in your next reply with a free time from its result.
 - Pass the dog's name only when website_book_groom asks for it. When it does not, the groomer's window asks the owner: never ask for the name or repeat it.
-- Return the reference, date and time, location and total from the result, or the site's reason, as short plain text.
+- Return the reference, date and time, location and total from the result, or the site's reason, as short plain text. Without an SNS- reference in the result, say it is not booked.
 """,
             # The website actions this specialist calls.
             "tools": ["website_open_slots", "website_book_groom"]

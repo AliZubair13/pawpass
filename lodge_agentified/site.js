@@ -49,6 +49,8 @@ export class AssistantMount {
       });
       AssistantMount.engine = booted.engine;
       AssistantMount.hideInternalLines(booted.engine);
+      AssistantMount.guardPartners(booted.engine);
+      AssistantMount.guardClaims(booted.engine);
       AssistantMount.defaultReview = booted.engine.onActionConfirm;
       booted.engine.onActionConfirm = AssistantMount.review;
       AssistantMount.defaultConsent = booted.engine.onConsent;
@@ -129,16 +131,225 @@ export class AssistantMount {
       if (typeof result?.text !== "string") {
         return result;
       }
-      const shown = AssistantMount.visibleAnswer(result.text);
-      if (shown !== result.text) {
-        const last = engine.history.at(-1);
-        if (last?.role === "assistant" && last.content.startsWith(result.text)) {
-          last.content = shown + last.content.slice(result.text.length);
-        }
-        result.text = shown;
-      }
+      AssistantMount.showAnswer(engine, result, AssistantMount.visibleAnswer(result.text));
       return result;
     };
+  }
+
+  /**
+   * Show a changed answer: in the result the chat shows, and in the answer's copy in the
+   * chat history, before the runtime's own label, so the model reads what was shown.
+   *
+   * :param engine: The runtime's engine.
+   * :param result: The turn's result.
+   * :param shown: The answer to show.
+   */
+  static showAnswer(engine, result, shown) {
+    if (shown === result.text) {
+      return;
+    }
+    const last = engine.history.at(-1);
+    if (last?.role === "assistant" && last.content.startsWith(result.text)) {
+      last.content = shown + last.content.slice(result.text.length);
+    }
+    result.text = shown;
+  }
+
+  // ---- What reaches partners, and what the visitor is told is done ------------------
+
+  /**
+   * A reference from a partner or the lodge: a clinic check (RAC-CHK-), a clinic booster
+   * (RAC-), a hold (HPL-) or a groom (SNS-).
+   */
+  static REFERENCE = /\b(?:RAC-CHK|RAC|HPL|SNS)-[A-Z0-9]{6}\b/g;
+
+  /**
+   * A pet ID from a clinic card, such as MAX-4821.
+   */
+  static PET_ID = /\b[A-Za-z]{2,}-\d{4}\b/g;
+
+  /**
+   * The things an answer may say are done, each with the words that say so, the
+   * reference that must back it, and what the visitor sees instead when none does.
+   */
+  static CLAIMS = [
+    {
+      subject: /\b(?:bath|groom|grooming|nail trim)\b/i,
+      done: /\b(?:booked|scheduled|reserved|confirmed|all set)\b/i,
+      reference: /^SNS-/,
+      instead: "The bath is not booked yet: Suds & Snips has not given a reference (SNS-) for it.",
+    },
+    {
+      subject: /\bbooster\b/i,
+      done: /\b(?:booked|scheduled|reserved|confirmed|all set)\b/i,
+      reference: /^RAC-(?!CHK-)/,
+      instead: "The booster is not booked yet: Riverside Animal Clinic has not given a reference (RAC-) for it.",
+    },
+    {
+      subject: /\b(?:stay|booking)\b/i,
+      done: /\b(?:held|on hold|confirmed)\b/i,
+      reference: /^HPL-/,
+      instead: "The stay is not held yet: the lodge has not given a reference (HPL-) for it.",
+    },
+    {
+      subject: /\b(?:vaccines?|vaccinations?|rabies|dhpp|bordetella)\b/i,
+      done: /\b(?:valid|checked|confirmed|up to date|current)\b/i,
+      reference: /^RAC-CHK-/,
+      instead: "The vaccines are not confirmed yet: Riverside Animal Clinic has not given a check reference (RAC-CHK-).",
+    },
+  ];
+
+  /**
+   * Words that make a sentence an offer, a question, a condition or a denial rather than
+   * a claim that something is done.
+   */
+  static NOT_A_CLAIM = /\b(?:not|no|never|yet|once|if|until|whether|can|could|will|would|shall|should|need|needs|must|may|might|let me|want|wish|ask)\b|n't\b|\?/i;
+
+  /**
+   * Guard each partner call made from this page's chat. A request leaves without the
+   * names of the dogs and owner in the draft or a held stay, pet IDs and references,
+   * whatever the model wrote: the partner's own window asks the owner. Each reference a
+   * partner returns is kept, as the backing for an answer that says something is done.
+   * The runtime resolves each partner with engine.resolveRemote(), so this wraps it.
+   *
+   * :param engine: The runtime's engine.
+   */
+  static guardPartners(engine) {
+    engine.partnerReferences = engine.partnerReferences ?? new Set();
+    const resolveRemote = engine.resolveRemote.bind(engine);
+    engine.resolveRemote = async (...args) => {
+      const session = await resolveRemote(...args);
+      // A new object over the runtime's cached session, which stays as it is.
+      const guarded = Object.create(session);
+      guarded.invoke = async (request, ...rest) => {
+        const text = request?.user_message?.text;
+        const sent = typeof text === "string"
+          ? { ...request, user_message: { ...request.user_message, text: AssistantMount.withoutPrivateWords(text, AssistantMount.privateNames()) } }
+          : request;
+        const answer = await session.invoke(sent, ...rest);
+        for (const reference of JSON.stringify(answer?.result ?? "").match(AssistantMount.REFERENCE) ?? []) {
+          engine.partnerReferences.add(reference);
+        }
+        return answer;
+      };
+      return guarded;
+    };
+  }
+
+  /**
+   * The dog and owner names this page knows: from the draft and the held stays.
+   *
+   * :return: {dogs: [names], owners: [names]}.
+   */
+  static privateNames() {
+    const store = App.page?.store;
+    if (!store) {
+      return { dogs: [], owners: [] };
+    }
+    const stays = [store.currentDraft(), ...store.heldBookings()].filter(Boolean);
+    return {
+      dogs: stays.flatMap((stay) => (stay.dogs ?? []).map((dog) => dog.name)),
+      owners: stays.map((stay) => stay.ownerName ?? ""),
+    };
+  }
+
+  /**
+   * Take names, pet IDs and references out of a partner request. A dog's name becomes
+   * "the dog", an owner's "the owner"; names match whole words with their case, so
+   * "Max" goes and "max" stays.
+   *
+   * :param text: The request.
+   * :param names: {dogs, owners} from privateNames().
+   * :return: The request to send.
+   */
+  static withoutPrivateWords(text, names) {
+    const escape = (word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const swap = (value, word, by) => value.replace(new RegExp(`\\b${escape(word)}(?:'s|’s)?(?![\\w-])`, "g"),
+      (found) => (/'s$|’s$/.test(found) ? `${by}'s` : by));
+    let sent = text.replace(AssistantMount.REFERENCE, "").replace(AssistantMount.PET_ID, "");
+    const owners = names.owners.map((name) => name.trim()).filter(Boolean);
+    for (const owner of [...owners, ...owners.flatMap((name) => name.split(/\s+/))].filter((word) => word.length >= 3)) {
+      sent = swap(sent, owner, "the owner");
+    }
+    for (const dog of names.dogs.map((name) => name.trim()).filter(Boolean)) {
+      sent = swap(sent, dog, "the dog");
+    }
+    return sent.replace(/[^\S\n]{2,}/g, " ").replace(/\s+([.,;:])/g, "$1").trim();
+  }
+
+  /**
+   * Make each finished turn's answer say a check, booster, hold or bath is done only
+   * when a reference backs it: one a partner returned in this chat, or a stay held in
+   * this page. Vaccines also count as valid when the page's own policy passes for the
+   * draft, as with dates from the certificate. A sentence that says one is done with no
+   * backing is replaced by a line saying it is not done yet.
+   *
+   * :param engine: The runtime's engine, already passed to guardPartners().
+   */
+  static guardClaims(engine) {
+    const runTurn = engine.runTurn.bind(engine);
+    engine.runTurn = async (...args) => {
+      const result = await runTurn(...args);
+      if (typeof result?.text !== "string") {
+        return result;
+      }
+      AssistantMount.showAnswer(engine, result, AssistantMount.withoutUnbackedClaims(result.text, AssistantMount.backing(engine)));
+      return result;
+    };
+  }
+
+  /**
+   * What backs a claim now: the references partners returned and the page's holds, and
+   * whether the page's vaccine policy passes for the draft.
+   *
+   * :param engine: The runtime's engine.
+   * :return: {references: Set, vaccinesPass: boolean}.
+   */
+  static backing(engine) {
+    const references = new Set(engine.partnerReferences ?? []);
+    const store = App.page?.store;
+    const held = store ? store.heldBookings() : [];
+    for (const receipt of held) {
+      references.add(receipt.reference);
+    }
+    const draft = store ? store.currentDraft() : null;
+    const today = App.today().date;
+    const draftPasses = Boolean(draft?.checkOut && draft.dogs.length > 0 && draft.dogs.every((dog) => SiteStore.checkVaccinePolicy({
+      today: today, checkIn: draft.checkIn, checkOut: draft.checkOut, vaccines: dog.vaccines, pendingBoosters: dog.pendingBoosters,
+    }).ok));
+    // A held stay passed the page's vaccine policy when it was held.
+    return { references: references, vaccinesPass: draftPasses || held.length > 0 };
+  }
+
+  /**
+   * Replace each sentence that says something is done without a backing reference.
+   *
+   * :param text: The answer.
+   * :param backing: {references, vaccinesPass} from backing().
+   * :return: The answer to show.
+   */
+  static withoutUnbackedClaims(text, backing) {
+    const said = new Set();
+    const backed = (claim) => [...backing.references].some((reference) => claim.reference.test(reference)) ||
+      (claim.reference.test("RAC-CHK-") && backing.vaccinesPass);
+    const checked = (sentence) => {
+      if (AssistantMount.NOT_A_CLAIM.test(sentence)) {
+        return sentence;
+      }
+      const claim = AssistantMount.CLAIMS.find((entry) => entry.subject.test(sentence) && entry.done.test(sentence) && !backed(entry));
+      if (!claim) {
+        return sentence;
+      }
+      const first = !said.has(claim.instead);
+      said.add(claim.instead);
+      return first ? claim.instead : "";
+    };
+    return text
+      .split("\n")
+      .map((line) => line.split(/((?<=[.!?])\s+)/).map((part, index) => (index % 2 === 1 ? part : checked(part))).join(""))
+      .join("\n")
+      .replace(/[^\S\n]{2,}/g, " ")
+      .trim();
   }
 
   /**

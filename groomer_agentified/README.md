@@ -99,6 +99,8 @@ The site deploys to Cloudflare Pages as is. `_headers` sends `Access-Control-All
 
 ## Limits
 
+- **Past dates.** A groom date before today is refused by `open_slots`, `book_groom` and the page's own booking, naming today and the year to check. The desk and bookings are told to say a groom is booked only with its `SNS-` reference, and the desk never repeats a dog's name a partner request contains.
+
 - The site is static only, with the skill's patched copy of nsdeploy's runtime.
 - `read` actions run without showing the visitor first.
 - Other sites get only what the bridge shares. Each partner call runs on the visitor's key and costs more than the consent card's token estimate.

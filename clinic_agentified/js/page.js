@@ -210,7 +210,7 @@ export class App {
    */
   vaccineStatus(input) {
     const { petId, ownerLastName, vaccines, validThrough } = input ?? {};
-    return this.store.vaccineStatus({ petId, ownerLastName, vaccines, validThrough });
+    return this.store.vaccineStatus({ petId, ownerLastName, vaccines, validThrough, today: App.today().date });
   }
 
   /**
@@ -248,7 +248,7 @@ export class App {
    */
   checkVaccines(input) {
     input = input ?? {};
-    const result = this.store.vaccineStatus(input);
+    const result = this.store.vaccineStatus({ ...input, today: App.today().date });
     if (!result.ok) {
       return result;
     }

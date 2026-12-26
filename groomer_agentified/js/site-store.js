@@ -398,7 +398,8 @@ export class SiteStore {
   }
 
   /**
-   * Check a date against today's bookable range.
+   * Check a date against today's bookable range. A date before today is refused with
+   * today's date and the year to check, since it is most often a mistyped year.
    *
    * :param date: The date.
    * :param today: Today's date, already checked.
@@ -407,6 +408,11 @@ export class SiteStore {
    */
   static checkBookableDate(date, today, field) {
     const { earliest, latest } = SiteStore.bookableRange(today);
+    if (date < today) {
+      return SiteStore.refusal(
+        `${date} (${SiteStore.dateLabel(date)}) is in the past: today is ${today} (${SiteStore.dateLabel(today)}). ` +
+        `Check the year, and choose a day from ${SiteStore.dateLabel(earliest)} on.`, field);
+    }
     if (date < earliest) {
       return SiteStore.refusal(`Grooms can be booked from ${SiteStore.dateLabel(earliest)}.`, field);
     }

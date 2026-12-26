@@ -90,7 +90,7 @@ test("a wrong last name is refused with the same reason as a wrong pet ID", () =
   assertRefusal(wrongName, "petId");
   assert.deepEqual(wrongName, wrongId);
   const statusWrongName = store.vaccineStatus({
-    petId: "MAX-4821", ownerLastName: "Smith", vaccines: ["rabies"], validThrough: "2027-01-10",
+    today: TODAY, petId: "MAX-4821", ownerLastName: "Smith", vaccines: ["rabies"], validThrough: "2027-01-10",
   });
   assert.deepEqual(statusWrongName, wrongId);
 });
@@ -105,7 +105,7 @@ test("lookupRecord matches ignoring case and spaces", () => {
 
 test("vaccineStatus returns only name, valid and expires for each vaccine asked", () => {
   const result = new SiteStore().vaccineStatus({
-    petId: "LUNA-1107", ownerLastName: "Chen", vaccines: ["bordetella", "rabies"], validThrough: "2027-01-10",
+    today: TODAY, petId: "LUNA-1107", ownerLastName: "Chen", vaccines: ["bordetella", "rabies"], validThrough: "2027-01-10",
   });
   assert.equal(result.ok, true);
   assert.deepEqual(Object.keys(result).sort(), ["ok", "vaccines", "validThrough"]);
@@ -122,7 +122,7 @@ test("vaccineStatus returns only name, valid and expires for each vaccine asked"
 
 test("MAX's bordetella is not valid", () => {
   const result = new SiteStore().vaccineStatus({
-    petId: "MAX-4821", ownerLastName: "Rivera", vaccines: ["rabies", "dhpp", "bordetella"], validThrough: "2027-01-05",
+    today: TODAY, petId: "MAX-4821", ownerLastName: "Rivera", vaccines: ["rabies", "dhpp", "bordetella"], validThrough: "2027-01-05",
   });
   assert.deepEqual(result.vaccines.map((v) => [v.name, v.valid]), [["rabies", true], ["dhpp", true], ["bordetella", false]]);
   assert.equal(result.vaccines[2].expires.date, "2026-11-30");
@@ -131,7 +131,7 @@ test("MAX's bordetella is not valid", () => {
 test("COOPER's bordetella is valid through 2027-01-19 and 01-20, not 2027-01-21", () => {
   const store = new SiteStore();
   const check = (validThrough) => store.vaccineStatus({
-    petId: "COOPER-3390", ownerLastName: "Patel", vaccines: ["bordetella"], validThrough,
+    today: TODAY, petId: "COOPER-3390", ownerLastName: "Patel", vaccines: ["bordetella"], validThrough,
   }).vaccines[0].valid;
   assert.equal(check("2027-01-19"), true);
   assert.equal(check("2027-01-20"), true);
@@ -140,12 +140,36 @@ test("COOPER's bordetella is valid through 2027-01-19 and 01-20, not 2027-01-21"
 
 test("bad vaccine lists and dates are refused", () => {
   const store = new SiteStore();
-  const base = { petId: "MAX-4821", ownerLastName: "Rivera", validThrough: "2027-01-05" };
+  const base = { today: TODAY, petId: "MAX-4821", ownerLastName: "Rivera", validThrough: "2027-01-05" };
   assertRefusal(store.vaccineStatus({ ...base, vaccines: [] }), "vaccines");
   assertRefusal(store.vaccineStatus({ ...base, vaccines: ["flu"] }), "vaccines");
   assertRefusal(store.vaccineStatus({ ...base, vaccines: ["rabies", "RABIES"] }), "vaccines");
   assertRefusal(store.vaccineStatus({ ...base, vaccines: ["rabies"], validThrough: "2027-02-30" }), "validThrough");
   assertRefusal(store.vaccineStatus({ ...base, petId: "", vaccines: ["rabies"] }), "petId");
+  assertRefusal(store.vaccineStatus({ ...base, vaccines: ["rabies"], today: undefined }), "today");
+});
+
+test("a valid-through date before today is refused, with the year to check", () => {
+  const store = new SiteStore();
+  const base = { petId: "MAX-4821", ownerLastName: "Rivera", vaccines: ["bordetella"], today: TODAY };
+  const wrongYear = store.vaccineStatus({ ...base, validThrough: "2025-02-16" });
+  assertRefusal(wrongYear, "validThrough");
+  assert.match(wrongYear.reason, /2025-02-16.*before today, 2026-12-20/);
+  assert.match(wrongYear.reason, /year/);
+  assertRefusal(SiteStore.checkStatusRequest({ vaccines: ["bordetella"], validThrough: "2025-02-16", today: TODAY }), "validThrough");
+  assertRefusal(store.shareVaccineStatus({ ...base, validThrough: "2026-12-19" }), "validThrough");
+  assert.equal(store.sharedChecks.length, 0);
+  // Today itself is still a valid date to check through.
+  assert.equal(store.vaccineStatus({ ...base, validThrough: TODAY }).ok, true);
+  assert.equal(SiteStore.checkStatusRequest({ vaccines: ["bordetella"], validThrough: "2027-02-16", today: TODAY }).ok, true);
+});
+
+test("a booster slot in the past is refused, with the year to check", () => {
+  const store = new SiteStore();
+  const past = store.checkBoosterRequest({ today: TODAY, slotId: "2025-12-29T09:00", vaccines: ["bordetella"] });
+  assertRefusal(past, "slotId");
+  assert.match(past.reason, /in the past: today is 2026-12-20/);
+  assertRefusal(store.checkBooking({ today: TODAY, slotId: "2026-12-19T09:00", petId: "MAX-4821", ownerLastName: "Rivera", vaccines: ["bordetella"] }), "slotId");
 });
 
 // ---- Booking --------------------------------------------------------------------
@@ -184,7 +208,7 @@ test("after a booster, MAX's bordetella is valid for a year from the appointment
   const store = new SiteStore();
   const slot = firstFreeSlot(store, "2026-12-28");
   const before = store.vaccineStatus({
-    petId: "MAX-4821", ownerLastName: "Rivera", vaccines: ["bordetella"], validThrough: "2027-03-01",
+    today: TODAY, petId: "MAX-4821", ownerLastName: "Rivera", vaccines: ["bordetella"], validThrough: "2027-03-01",
   });
   assert.equal(before.vaccines[0].valid, false);
   const receipt = store.bookAppointment({
@@ -194,7 +218,7 @@ test("after a booster, MAX's bordetella is valid for a year from the appointment
   const renewed = SiteStore.addYears(slot.date, 1);
   assert.equal(receipt.vaccines[0].renewedThrough.date, renewed);
   const after = store.vaccineStatus({
-    petId: "MAX-4821", ownerLastName: "Rivera", vaccines: ["bordetella"], validThrough: "2027-03-01",
+    today: TODAY, petId: "MAX-4821", ownerLastName: "Rivera", vaccines: ["bordetella"], validThrough: "2027-03-01",
   });
   assert.equal(after.vaccines[0].valid, true);
   assert.equal(after.vaccines[0].expires.date, renewed);

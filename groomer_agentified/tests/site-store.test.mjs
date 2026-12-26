@@ -155,6 +155,16 @@ test("checkBooking changes nothing and a booking shows in the slots", () => {
   assert.equal(after.slots.find((s) => s.slotId === slot.slotId).available, false);
 });
 
+test("a date before today is refused, naming today and the year to check", () => {
+  const store = new SiteStore();
+  const past = store.checkBooking({ today: TODAY, ...dog, service: "bath", location: "lodge", slotId: "2025-12-21T08:00" });
+  assertRefusal(past, "slotId");
+  assert.match(past.reason, /^2025-12-21 .* is in the past: today is 2026-12-20 .*Check the year/);
+  assertRefusal(store.openSlots({ today: TODAY, date: "2026-12-19", service: "bath", location: "lodge" }), "date");
+  // Today itself is not bookable, but is not "in the past" either.
+  assert.doesNotMatch(store.checkBooking({ today: TODAY, ...dog, service: "bath", location: "lodge", slotId: `${TODAY}T08:00` }).reason, /past/);
+});
+
 test("a missing dog name is refused before anything else", () => {
   const store = new SiteStore();
   assertRefusal(store.checkBooking({ today: TODAY, ...dog, dogName: "  ", service: "bath", location: "salon", slotId: `${TUESDAY}T09:00` }), "dogName");

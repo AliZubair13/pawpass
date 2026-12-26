@@ -671,6 +671,11 @@ export class SiteStore {
     const date = match[1];
     const time = `${match[2]}:${match[3]}`;
     const { earliest, latest } = SiteStore.bookableRange(today);
+    if (date < today) {
+      return SiteStore.refusal(
+        `${date} (${SiteStore.dateLabel(date)}) is in the past: today is ${today} (${SiteStore.dateLabel(today)}). ` +
+        `Check the year, and choose a time from ${SiteStore.dateLabel(earliest)} on.`, "slotId");
+    }
     if (date < earliest) {
       return SiteStore.refusal(`Appointments start from ${SiteStore.dateLabel(earliest)}.`, "slotId");
     }
@@ -819,11 +824,13 @@ export class SiteStore {
    * :param input.petId: The pet ID.
    * :param input.ownerLastName: The owner's last name.
    * :param input.vaccines: Vaccine ids to check, such as ["bordetella"].
-   * :param input.validThrough: The date each must be valid through, "YYYY-MM-DD".
+   * :param input.validThrough: The date each must be valid through, "YYYY-MM-DD", today or
+   *   later.
+   * :param input.today: Today's date.
    * :return: {ok: true, validThrough, vaccines: [{name, valid, expires}]}, or a refusal.
    */
   vaccineStatus(input) {
-    const { petId, ownerLastName, vaccines, validThrough } = input ?? {};
+    const { petId, ownerLastName, vaccines, validThrough, today } = input ?? {};
     const problem = SiteStore.checkIdentityInput(petId, ownerLastName);
     if (problem) {
       return problem;
@@ -832,8 +839,9 @@ export class SiteStore {
     if (!list.ok) {
       return list;
     }
-    if (!SiteStore.isDate(validThrough)) {
-      return SiteStore.refusal("Choose the date the vaccines must be valid through, as YYYY-MM-DD.", "validThrough");
+    const date = SiteStore.checkValidThrough(validThrough, today);
+    if (!date.ok) {
+      return date;
     }
     const pet = SiteStore.findPet(petId, ownerLastName);
     if (pet === null) {
@@ -854,19 +862,46 @@ export class SiteStore {
    * date. Changes nothing.
    *
    * :param input.vaccines: Vaccine ids to check.
-   * :param input.validThrough: "YYYY-MM-DD".
+   * :param input.validThrough: "YYYY-MM-DD", today or later.
+   * :param input.today: Today's date.
    * :return: {ok: true, ids, validThrough}, or a refusal.
    */
   static checkStatusRequest(input) {
-    const { vaccines, validThrough } = input ?? {};
+    const { vaccines, validThrough, today } = input ?? {};
     const list = SiteStore.checkVaccineList(vaccines);
     if (!list.ok) {
       return list;
     }
+    const date = SiteStore.checkValidThrough(validThrough, today);
+    if (!date.ok) {
+      return date;
+    }
+    return { ok: true, ids: list.ids, validThrough: SiteStore.dated(validThrough) };
+  }
+
+  /**
+   * Check the date vaccines must be valid through: a real date, today or later. A date
+   * in the past answers nothing useful (a vaccine valid on a past day may have lapsed
+   * since), and is most often a mistyped year.
+   *
+   * :param validThrough: "YYYY-MM-DD".
+   * :param today: Today's date.
+   * :return: {ok: true}, or a refusal.
+   */
+  static checkValidThrough(validThrough, today) {
+    if (!SiteStore.isDate(today)) {
+      return SiteStore.refusal("Today's date must be a real date written as YYYY-MM-DD.", "today");
+    }
     if (!SiteStore.isDate(validThrough)) {
       return SiteStore.refusal("Choose the date the vaccines must be valid through, as YYYY-MM-DD.", "validThrough");
     }
-    return { ok: true, ids: list.ids, validThrough: SiteStore.dated(validThrough) };
+    if (validThrough < today) {
+      return SiteStore.refusal(
+        `The valid-through date ${validThrough} (${SiteStore.dateLabel(validThrough)}) is before today, ` +
+        `${today} (${SiteStore.dateLabel(today)}). Check the year: give the last day the vaccines must ` +
+        "cover, such as the stay's check-out date, today or later.", "validThrough");
+    }
+    return { ok: true };
   }
 
   /**
