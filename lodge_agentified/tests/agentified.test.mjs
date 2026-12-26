@@ -17,6 +17,8 @@ const { App, AssistantMount, BASE } = SiteHarness;
 const IRREVERSIBLE_ACTION = "hold_booking";
 const CLINIC = "https://pawpass-clinic-wlcs.pages.dev/riverside_clinic";
 const GROOMER = "https://pawpass-groomer-fxgt.pages.dev/suds_and_snips";
+// The tool name care_coordinator calls the clinic by.
+const CLINIC_TOOL = "riverside_clinic";
 // Most characters one model call may send: the system prompt and every tool definition.
 const CALL_BUDGET = 16000;
 
@@ -175,7 +177,7 @@ class AgentifiedSiteTest {
     assert.ok(coordinator.includes("Call each partner at most once per visitor message."));
     assert.ok(coordinator.includes("never show its forms, name the site and always give its link from website_get_lodge_info."));
     assert.ok(coordinator.includes("is empty or starts with \"The user declined\", \"Skipped\" or \"Error from\", it did not answer: say so."));
-    assert.ok(coordinator.includes("Requests to partners carry only vaccine names, dates, weights, coat and services: never names, pet IDs or references the owner has not seen."));
+    assert.ok(coordinator.includes("Requests to partners carry only vaccine names, dates, weights, coat and services. Never put in a pet ID, owner name, hold name or reference, even one the visitor typed or your request contains: leave it out, and the partner's window asks the owner."));
     assert.ok(agents.front_desk.instructions.includes("Do not ask the visitor to confirm an irreversible action"));
     // The date rule is the clinic's, reading today from website_get_lodge_info.
     for (const name of ["front_desk", "care_coordinator"]) {
@@ -442,7 +444,7 @@ class AgentifiedSiteTest {
     const ctx = SiteHarness.context(loaded, registry, model, SiteHarness.approve);
     const result = await runAgent(ctx, "front_desk", "Board my 72 lb golden Max, Feb 12 to 16", null, []);
     const system = model.calls[0].messages[0].content;
-    assert.ok(system.includes("Before writing dates or dogs, call website_check_availability for them and each dog's size. If a night is full, name it, offer only what results show (other dates, or a size the dog's weight fits) and write nothing until they pick."));
+    assert.ok(system.includes("Before writing dates or dogs, call website_check_availability for each dog's size. If a night is full, name it, offer only what results show (other dates, or a size the weight fits) and write nothing till they pick."));
     const update = model.calls[0].tools.find((tool) => tool.function.name === "website_update_draft");
     assert.ok(update.function.description.includes("Before writing dates or dogs, check rooms with website_check_availability"));
     assert.deepEqual(model.toolResults(1)[0].result.today, {date: "2026-12-25", label: "Fri, Dec 25, 2026"});
@@ -515,6 +517,57 @@ class AgentifiedSiteTest {
     assert.ok(coordinatorCall.tools.some((tool) => tool.function.name === "riverside_clinic"));
     assert.ok(!model.calls[3].tools.some((tool) => ["riverside_clinic", "suds_and_snips"].includes(tool.function.name)));
     assert.ok(model.calls[3].tools.some((tool) => tool.function.name === "care_coordinator"));
+  }
+
+  /**
+   * The visitor typed a pet ID and last name in the lodge chat ("MAX-4821 / Rivera"), and
+   * asks for a booster. The front agent is told never to repeat or pass on a pet ID, and
+   * the care_coordinator request field says the same. care_coordinator never sees the
+   * chat, only the request it is sent, and is told to leave out any pet ID, name or
+   * reference, even one its request contains. The request the consent card shows, which
+   * is what the clinic would get, holds neither. The card is declined here, so nothing
+   * reaches the clinic.
+   */
+  static async testPetIdNeverReachesAPartner() {
+    const loaded = await SiteHarness.load();
+    const registry = await SiteHarness.registry();
+    const secrets = ["MAX-4821", "Rivera"];
+    const cards = [];
+    const model = new ScriptedModel([
+      // front_desk: it does not repeat the ID, and hands on only the vaccine and dates.
+      {tool: "care_coordinator", arguments: {request: "Book a Bordetella booster at Riverside Animal Clinic, on or before 2027-02-11."}},
+      // care_coordinator: one request to the clinic, with no pet details.
+      {tool: CLINIC_TOOL, arguments: {request: "Book a Bordetella booster on or before 2027-02-11."}},
+      {text: "The visitor declined to contact the clinic."},
+      {text: "Please type Max's pet ID only in the clinic's window when it opens. The clinic was not contacted."},
+    ]);
+    const ctx = SiteHarness.context(loaded, registry, model, SiteHarness.approve);
+    ctx.requestConsent = async (info) => {
+      cards.push(info);
+      return "decline";
+    };
+    ctx.history = [
+      {role: "user", content: "His clinic pet ID is MAX-4821 / Rivera."},
+      {role: "assistant", content: "Thanks. I can check Max's vaccines with Riverside Animal Clinic."},
+    ];
+    const result = await runAgent(ctx, "front_desk", "Yes, book his Bordetella booster before the stay. ID MAX-4821 / Rivera again.", null, []);
+    // The front agent sees the chat, with its rules about pet IDs.
+    const desk = model.calls[0];
+    assert.ok(JSON.stringify(desk.messages).includes("MAX-4821"));
+    assert.ok(desk.messages[0].content.includes("- A pet ID typed here: don't repeat or pass it on; say to type it only in the clinic window."));
+    const field = desk.tools.find((tool) => tool.function.name === "care_coordinator").function.parameters.properties.request.description;
+    assert.ok(field.includes("Never a pet ID, owner or hold name, or reference, even one the visitor typed."));
+    // care_coordinator gets only its request, never the chat, and its own rule.
+    const coordinator = model.calls[1];
+    assert.ok(coordinator.messages[0].content.includes("Never put in a pet ID, owner name, hold name or reference, even one the visitor typed or your request contains"));
+    // The partner request, as the consent card shows it, and everything care_coordinator saw.
+    assert.equal(cards.length, 1);
+    assert.equal(cards[0].peerOrigin, "pawpass-clinic-wlcs.pages.dev");
+    for (const secret of secrets) {
+      assert.ok(!cards[0].requestText.includes(secret), `The clinic request holds "${secret}".`);
+      assert.ok(!JSON.stringify(coordinator.messages).includes(secret), `care_coordinator was sent "${secret}".`);
+      assert.ok(!result.text.includes(secret), `The answer repeats "${secret}".`);
+    }
   }
 
   /**
@@ -1000,6 +1053,7 @@ test("update_draft changes the draft and form in one step, and a refusal changes
 test("\"Feb 12 to 16\" becomes 2027-02-12 to 2027-02-16 from today in get_lodge_info", AgentifiedSiteTest.testDatesInWordsBecomeDates);
 test("a full night is named from check_availability before any update_draft", AgentifiedSiteTest.testFullNightIsNamedBeforeTheDraft);
 test("unknown vaccines lead to the clinic through care_coordinator, not to a form with date fields", AgentifiedSiteTest.testUnknownVaccinesGoToTheClinic);
+test("a pet ID typed in the lodge chat never reaches a partner request", AgentifiedSiteTest.testPetIdNeverReachesAPartner);
 test("a hold is refused while a vaccine fails with no pending booster", AgentifiedSiteTest.testHoldRefusedWhileAVaccineFails);
 test("the hold needs confirmation, only booking_clerk has it, and a decline changes nothing", AgentifiedSiteTest.testIrreversibleActionNeedsConfirmation);
 test("the hold has its own dialog words", AgentifiedSiteTest.testDialogWordsAreFilledIn);

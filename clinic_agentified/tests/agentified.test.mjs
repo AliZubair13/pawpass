@@ -7,11 +7,13 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { ActionRegistry } from "../runtime/actions.js";
 import { validateNetwork } from "../runtime/kernel.js";
 import { dispatchToolCall, runAgent } from "../runtime/runner.js";
 import { ScriptedModel } from "./scripted_model.mjs";
 import { SiteHarness } from "./site_harness.mjs";
 import { StubElement } from "./stub_element.mjs";
+import { registerActions as registerBridgeActions } from "../bridge/bridge-actions.js";
 
 const { App, AssistantMount, BASE } = SiteHarness;
 const READ_ACTION = "open_slots";
@@ -750,6 +752,51 @@ class AgentifiedSiteTest {
   }
 
   /**
+   * Hudson Paws Lodge's assistant sends a request that holds a pet ID and last name
+   * ("MAX-4821 / Rivera"), as a model once copied them from the lodge's chat. The clinic
+   * runs as a partner network: no page, only what its bridge shares. The desk is told to
+   * ignore a pet ID or name in such a request, and appointments not to repeat them. The
+   * request appointments gets, and the answer that goes back, hold neither. The model is
+   * scripted, so this checks what each agent is told and given.
+   */
+  static async testPartnerRequestPetIdIsIgnored() {
+    const loaded = await SiteHarness.load();
+    const registry = new ActionRegistry();
+    await registerBridgeActions({register: registry.register.bind(registry, SiteHarness.scope())});
+    const secrets = ["MAX-4821", "Rivera"];
+    const model = new ScriptedModel([
+      // The desk reads the free times, then hands only the slot and vaccine on.
+      {tool: "website_open_slots", arguments: {}},
+      {tool: "appointments", arguments: {request: "Book a Bordetella booster in the first free slot. The clinic's window asks the owner for the pet details."}},
+      {text: "Nothing booked yet: website_book_booster needs a free slotId."},
+      {text: "The clinic's window will ask the owner for the pet ID and last name. Free Bordetella times are listed above."},
+    ]);
+    const ctx = SiteHarness.context(loaded, registry, model, undefined);
+    // A partner's call: the network runs without the clinic's page.
+    ctx.isTop = false;
+    const request = "Book Bordetella booster for pet ID MAX-4821, last name Rivera, on or before 2027-02-11.";
+    const result = await runAgent(ctx, ctx.frontMan, request, null, []);
+    const desk = model.calls[0];
+    assert.ok(JSON.stringify(desk.messages).includes("MAX-4821"), "The test request should reach the desk.");
+    assert.ok(desk.messages[0].content.includes("- A request from another site that contains a pet ID or a name: ignore them. Never repeat them, use them or pass them to appointments; the clinic's window asks the owner."));
+    // As a partner the desk has no check_vaccines, which is how it knows the request is
+    // from another site.
+    const deskTools = desk.tools.map((tool) => tool.function.name).filter((name) => name !== "render_cruse").sort();
+    assert.deepEqual(deskTools, ["appointments", "website_open_slots", "website_share_vaccine_status"]);
+    const appointments = model.calls[2];
+    assert.ok(appointments.messages[0].content.includes("never ask for them or repeat them, even if the request contains them."));
+    // The shared book_booster takes only a slot and a vaccine, so the pet details cannot
+    // be passed to it either.
+    const book = appointments.tools.find((tool) => tool.function.name === "website_book_booster");
+    assert.deepEqual(Object.keys(book.function.parameters.properties).sort(), ["slotId", "vaccine"]);
+    assert.equal(book.function.parameters.additionalProperties, false);
+    for (const secret of secrets) {
+      assert.ok(!JSON.stringify(appointments.messages).includes(secret), `appointments was sent "${secret}".`);
+      assert.ok(!result.text.includes(secret), `The answer to the lodge repeats "${secret}".`);
+    }
+  }
+
+  /**
    * An approved booking from the chat stores the same record as the page's own form,
    * given the same input, shows its receipt, takes the slot, clears an earlier error and
    * moves no focus.
@@ -849,6 +896,7 @@ test("a chat form that bundles the booking runs nothing", AgentifiedSiteTest.tes
 test("other chat forms with several actions get the runtime's dialog", AgentifiedSiteTest.testOtherBundlesGetRuntimeDialog);
 test("the consent card gets focus, and focus then returns to the chat", AgentifiedSiteTest.testConsentFocusesTheCardThenTheChat);
 test("a visitor typing in the page's form keeps focus when a consent card appears", AgentifiedSiteTest.testConsentLeavesFocusInThePage);
+test("a pet ID or name in a partner's request is ignored and not passed on", AgentifiedSiteTest.testPartnerRequestPetIdIsIgnored);
 // This one changes the page for good, so it runs last.
 test("an approved booking stores the same record as the page's form", AgentifiedSiteTest.testApprovedIrreversibleCall);
 test("the chat asks for a key only when the site needs one from the visitor", AgentifiedSiteTest.testNeedsKey);

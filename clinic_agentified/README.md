@@ -68,7 +68,7 @@ The network URL is **`https://pawpass-clinic-wlcs.pages.dev/riverside_clinic`**,
 | `share_vaccine_status` | irreversible, in the clinic's window | `https://pawpass-lodge-clns.pages.dev`, `http://127.0.0.1:8080` | vaccines and a valid-through date | A reference such as `RAC-CHK-7QK2MD`, and per vaccine, valid and its expiry date |
 | `book_booster` | irreversible, in the clinic's window | the same two | the slot and one vaccine | The reference, the date and time, and the vaccine |
 
-For both writes, the caller's chat asks the visitor to open the clinic's window. There the owner sees what will happen and types the pet ID and last name. The calling chat never gets the pet ID, the pet's name, breed or weight, or the owner's details. The assistant is told never to ask for them, or repeat them, when another site's assistant asks.
+For both writes, the caller's chat asks the visitor to open the clinic's window. There the owner sees what will happen and types the pet ID and last name. The calling chat never gets the pet ID, the pet's name, breed or weight, or the owner's details. The assistant is told never to ask for them, or repeat them, when another site's assistant asks. If another site's request contains a pet ID or a name anyway, the desk ignores it and does not pass it on to `appointments`, and the window asks the owner. The shared `book_booster` takes only a slot and a vaccine, so those details cannot reach it as arguments either.
 
 Each window starts a fresh store, like a fresh page. A booster booked on the clinic's page or in another window does not show up in a later window.
 
