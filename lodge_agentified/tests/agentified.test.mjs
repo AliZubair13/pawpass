@@ -595,7 +595,7 @@ class AgentifiedSiteTest {
     // The front agent sees the chat, with its rules about pet IDs.
     const desk = model.calls[0];
     assert.ok(JSON.stringify(desk.messages).includes("MAX-4821"));
-    assert.ok(desk.messages[0].content.includes("Never repeat a pet ID typed here (it goes in the clinic window)."));
+    assert.ok(desk.messages[0].content.includes("never type a year or repeat a pet ID typed here (it goes in the clinic window)."));
     const field = desk.tools.find((tool) => tool.function.name === "care_coordinator").function.parameters.properties.request.description;
     assert.ok(field.includes("Never the dog's name, a pet ID, owner or hold name, or reference, even one the visitor typed."));
     // care_coordinator gets only its request, never the chat, and its own rule.
@@ -789,7 +789,7 @@ class AgentifiedSiteTest {
     const result = await engine.runTurn("What bath times are free on his check-out day?");
     // The partner's answer reached front_desk with the label in it.
     assert.ok(JSON.stringify(model.toolResults(3)).includes(label));
-    assert.ok(model.calls[0].messages[0].content.includes('- A picked partner time, or "the first one": book it next message, never asking for an ID.'));
+    assert.ok(model.calls[0].messages[0].content.includes('A picked partner time, or "the first one": book it next message, never asking for an ID.'));
     const field = model.calls[0].tools.find((tool) => tool.function.name === "care_coordinator").function.description;
     assert.ok(field.includes('Never repeat a partner\'s internal lines, such as "CRUSE presentation turn".'));
     // The visitor sees the times, without the label or a blank line left in its place.
@@ -1011,7 +1011,7 @@ class AgentifiedSiteTest {
     const {engine, requests} = AgentifiedSiteTest.chatEngine(loaded, registry, model, history, [booked]);
     const result = await engine.runTurn("I'll go with: 8:00 AM", {interaction: {turnId: "s8485", componentId: "bath-time", kind: "choice", value: "08:00"}});
     const desk = model.calls[0];
-    assert.ok(desk.messages[0].content.includes('- A picked partner time, or "the first one": book it next message, never asking for an ID.'));
+    assert.ok(desk.messages[0].content.includes('A picked partner time, or "the first one": book it next message, never asking for an ID.'));
     const field = desk.tools.find((tool) => tool.function.name === "care_coordinator").function;
     assert.ok(field.description.includes("Likewise for groom times or any partner's list: book the pick's date and time, never the date alone"));
     assert.ok(field.parameters.properties.request.description.includes("any picked time as HH:MM"));
@@ -1075,7 +1075,7 @@ class AgentifiedSiteTest {
     assert.ok(model.calls[0].messages[0].content.includes(rule));
     const coordinator = model.calls[2].messages[0].content;
     assert.ok(coordinator.includes(rule));
-    assert.ok(coordinator.includes("Only for a held stay (held or held_pending_booster), at Hudson Paws Lodge on the check-out date"));
+    assert.ok(coordinator.includes("Only for a held stay, at Hudson Paws Lodge on the check-out date"));
     // One groomer request, with the check-out date and the picked time, and nothing private.
     assert.equal(requests.length, 1);
     assert.equal(requests[0].url, GROOMER);
@@ -1085,6 +1085,81 @@ class AgentifiedSiteTest {
     }
     assert.ok(result.text.includes("SNS-4KQ7XD"));
     assert.doesNotMatch(result.text, /can't|cannot|pending/i);
+  }
+
+  /**
+   * The live run: after the booster was booked, the lodge asked the visitor to find and
+   * share the clinic check's RAC-CHK- reference. The earlier check's results are enough:
+   * front_desk is told never to ask for a reference, and update_draft records the
+   * vaccine dates with no clinicCheck, or with the reference the earlier result gave.
+   * The answer asks the visitor for nothing.
+   */
+  static async testResultsRecordWithoutAskingForAReference() {
+    const loaded = await SiteHarness.load();
+    const registry = await SiteHarness.registry();
+    App.page.store = new SiteHarness.SiteStore({seed: 7});
+    SiteHarness.fillDraft({});
+    const results = {rabies: "2027-09-01", dhpp: "2027-08-01", bordetella: "2026-11-30"};
+    const booster = [{vaccine: "bordetella", reference: "RAC-YVF5AK", appointmentDate: "2027-02-08"}];
+    const model = new ScriptedModel([
+      {tool: "website_get_lodge_info", arguments: {}},
+      {tool: "website_update_draft", arguments: {dogs: [{name: "Max", weightLb: 40, vaccines: results, pendingBoosters: booster}]}},
+      {tool: "website_update_draft", arguments: {dogs: [{name: "Max", weightLb: 40, vaccines: results, pendingBoosters: booster, clinicCheck: {reference: "RAC-CHK-7QK2MD", validThrough: "2027-02-16"}}]}},
+      {text: "I've recorded Max's vaccine results and the Bordetella booster on Mon, Feb 8, 2027 (RAC-YVF5AK)."},
+    ]);
+    const ctx = SiteHarness.context(loaded, registry, model, SiteHarness.approve);
+    ctx.history = [
+      {role: "assistant", content: "Riverside Animal Clinic checked Max's vaccines (RAC-CHK-7QK2MD) through Tue, Feb 16, 2027: rabies valid (2027-09-01), DHPP valid (2027-08-01), Bordetella not valid (2026-11-30)."},
+      {role: "assistant", content: "Booked: Bordetella booster on Mon, Feb 8, 2027 at 10:00 AM, RAC-YVF5AK."},
+    ];
+    const result = await runAgent(ctx, "front_desk", "Great, what's next?", null, []);
+    assert.ok(model.calls[0].messages[0].content.includes("Write results via website_update_draft; never ask for a reference."));
+    const field = model.calls[0].tools.find((tool) => tool.function.name === "website_update_draft").function;
+    assert.ok(field.description.includes("clinicCheck only if it gave one"));
+    assert.ok(JSON.stringify(field.parameters).includes("never asked of the visitor"));
+    // Without a clinicCheck, then with the reference the earlier result gave: both record.
+    const [, without] = model.toolResults(2);
+    assert.equal(without.result.ok, true, without.result.reason);
+    assert.deepEqual(without.result.draft.dogs[0].vaccines, results);
+    assert.equal(without.result.draft.dogs[0].clinicCheck, null);
+    const withIt = model.toolResults(3).at(-1);
+    assert.equal(withIt.result.ok, true, withIt.result.reason);
+    assert.equal(withIt.result.draft.dogs[0].clinicCheck.reference, "RAC-CHK-7QK2MD");
+    assert.doesNotMatch(result.text, /RAC-CHK|share|could you|\?/i);
+  }
+
+  /**
+   * Before a bath is booked, the visitor is offered the groomer's times as choices,
+   * unless they already named one: the one request to Suds & Snips asks its free times
+   * and books nothing, and front_desk shows them as a choice of times.
+   */
+  static async testBathTimesAreOfferedFirst() {
+    const loaded = await SiteHarness.load();
+    const registry = await SiteHarness.registry();
+    const ask = "Free bath times at Hudson Paws Lodge on 2027-02-16 for a 40 lb dog, double coat? Book nothing.";
+    const times = "Free bath times on 2027-02-16: 8:00 AM, 8:30 AM, 10:00 AM. https://pawpass-groomer-fxgt.pages.dev/";
+    const choice = {version: 1, components: [{kind: "choice", id: "bath-time", title: "Pick a bath time", options: [["8:00 AM", "08:00"], ["8:30 AM", "08:30"], ["10:00 AM", "10:00"]].map(([title, value]) => ({title, value}))}]};
+    const model = new ScriptedModel([
+      {tool: "website_get_lodge_info", arguments: {}},
+      {tool: "care_coordinator", arguments: {request: ask}},
+      {tool: "suds_and_snips", arguments: {request: ask}},
+      {text: times},
+      {tool: "render_cruse", arguments: {presentation: choice}},
+      {text: "Suds & Snips has these bath times at the lodge on Tue, Feb 16, 2027. Which would you like? https://pawpass-groomer-fxgt.pages.dev/"},
+    ]);
+    const ctx = SiteHarness.context(loaded, registry, model, SiteHarness.approve);
+    ctx.history = [{role: "assistant", content: "Your stay is held: HPL-3TA87W."}];
+    const requests = AgentifiedSiteTest.standInClinic(ctx, [times]);
+    const result = await runAgent(ctx, "front_desk", "Please add a bath on check-out morning.", null, []);
+    assert.ok(model.calls[0].messages[0].content.includes("- A bath with no time named: offer the groomer's times as choices first."));
+    assert.ok(model.calls[2].messages[0].content.includes("else ask its free times, booking nothing."));
+    // One request, for free times on the check-out date, with no time and no booking.
+    assert.equal(requests.length, 1);
+    assert.match(requests[0].text, /free bath times/i);
+    assert.match(requests[0].text, /2027-02-16/);
+    assert.doesNotMatch(requests[0].text, /\d{1,2}:\d{2}|\bbook (?!nothing)/i);
+    assert.equal(result.presentation?.components?.[0]?.kind, "choice");
+    assert.deepEqual(result.presentation.components[0].options.map((option) => option.value), ["08:00", "08:30", "10:00"]);
   }
 
   /**
@@ -1792,7 +1867,7 @@ class AgentifiedSiteTest {
     }
     // What each agent is told.
     const desk = loaded.network.getAgentSpec("front_desk").instructions;
-    assert.ok(desk.includes("- For care_coordinator, copy this turn's website_get_lodge_info stayDates; never type a year."));
+    assert.ok(desk.includes("- For care_coordinator, copy this turn's website_get_lodge_info stayDates; never type a year or repeat a pet ID typed here (it goes in the clinic window)."));
     const coordinator = loaded.network.getAgentSpec("care_coordinator");
     assert.ok(coordinator.instructions.includes("Never put in the dog's name, a pet ID, owner name, hold name or reference"));
     assert.ok(coordinator.instructions.includes("first call website_get_lodge_info and copy dates from its stayDates, never typing a year."));
@@ -1855,3 +1930,5 @@ test("get_lodge_info gives the stay's exact dates to copy", AgentifiedSiteTest.t
 test("an answer never says a bath, booster, hold or check is done without its reference", AgentifiedSiteTest.testUnbackedClaimIsNotShown);
 test("a partner request never has the dog's name, the owner's, a pet ID or a reference", AgentifiedSiteTest.testPartnerRequestNeverHasTheDogsName);
 test("after a held_pending_booster hold, a picked bath time is booked with the groomer", AgentifiedSiteTest.testPendingBoosterHoldBooksTheGroom);
+test("vaccine results are recorded without asking the visitor for a reference", AgentifiedSiteTest.testResultsRecordWithoutAskingForAReference);
+test("before a bath is booked, the groomer's times are offered as choices", AgentifiedSiteTest.testBathTimesAreOfferedFirst);

@@ -364,7 +364,8 @@ class AgentifiedSiteTest {
     const ctx = SiteHarness.context(loaded, registry, model, SiteHarness.approve);
     const result = await runAgent(ctx, ctx.frontMan, "What times are free for a bath at the salon next Tuesday?", null, []);
     const system = model.calls[0].messages[0].content;
-    assert.ok(system.includes('a weekday such as "next Friday" or "Friday" is the first such day after today'));
+    assert.ok(system.includes('"Friday" or "next Friday" is the first Friday after today.'));
+    assert.ok(system.includes('Copy each date\'s weekday label from a tool result, such as "Tue, Feb 16, 2027"; never work out a weekday yourself.'));
     assert.deepEqual(model.toolResults(1)[0].result.today, {date: "2026-12-24", label: "Thu, Dec 24, 2026"});
     const [, listing] = model.toolResults(2);
     assert.equal(listing.status, "succeeded");

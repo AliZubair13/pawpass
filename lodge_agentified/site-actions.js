@@ -199,7 +199,7 @@ class SiteActions {
     const date = {type: "string", format: "date"};
     return {
       name: "update_draft",
-      description: "Fill in or change the draft booking on the page: stay dates, hold name, dogs. Call it only when the visitor asks to book or change the booking, or to record what the clinic reported for them. Before writing dates or dogs, check rooms with website_check_availability; if a night is full, write nothing until the visitor picks. Dogs replace the whole list: send every dog with all its details, from the draft in website_get_lodge_info plus the change. Vaccine expiry dates come from the certificate, or from the clinic with its clinicCheck; a pending booster only from a clinic booking the owner confirmed. Returns the draft with its new version.",
+      description: "Fill in or change the draft booking on the page: stay dates, hold name, dogs. Call it only when the visitor asks to book or change the booking, or to record what the clinic reported for them. Before writing dates or dogs, check rooms with website_check_availability; if a night is full, write nothing until the visitor picks. Dogs replace the whole list: send every dog with all its details, from the draft in website_get_lodge_info plus the change. Vaccine expiry dates come from the certificate or a clinic result (clinicCheck only if it gave one); a pending booster only from a clinic booking the owner confirmed. Returns the draft with its new version.",
       effect: "write",
       inputSchema: {
         type: "object",
@@ -238,7 +238,7 @@ class SiteActions {
                   type: "object",
                   additionalProperties: false,
                   required: ["reference", "validThrough"],
-                  description: "The clinic's vaccine check result: its RAC-CHK- reference and the date it checked through, which must be the check-out date or later.",
+                  description: "Optional: the RAC-CHK- reference and date checked through, as a clinic result gave them, never asked of the visitor; on or after check-out.",
                   properties: {reference: {type: "string", maxLength: 14}, validThrough: date},
                 },
                 pendingBoosters: {
