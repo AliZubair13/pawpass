@@ -14,7 +14,7 @@ node ../agentic-web/skills/agentify-website/scripts/serve_site.mjs groomer_agent
 
 Open http://[::1]:8083/. Then open **⚙ AI model settings**, add your own key and select **Save and start**. On a local address the runtime may also save the key in a cookie, so use a key with a low spending limit. When you are done, select **Delete setup** under **Advanced settings (optional)**, then close the tab: an open tab keeps using the key until it is closed.
 
-The groomer is served on `[::1]`, the clinic on `localhost` and Hudson Paws Lodge on `127.0.0.1:8080`. Each is a different host, so the sites never share a key cookie.
+The groomer is served on `[::1]`, the clinic on `localhost` and Hudson Paws Lodge on `127.0.0.1:8080`. Each is a different host, so the sites never share a key cookie. The window's writes accept only the live lodge, https://pawpass-lodge-clns.pages.dev, so a local lodge cannot make them.
 
 ## Test it
 
@@ -68,7 +68,7 @@ The network URL is **`https://pawpass-groomer-fxgt.pages.dev/suds_and_snips`**, 
 | --- | --- | --- | --- | --- |
 | `quote` | read | `"*"`: every site. It returns only public prices, as the owner confirmed. | weight, coat, service, location | The same as the page's action |
 | `open_slots` | read | `"*"`: every site. It returns only public times, as the owner confirmed. | service, location, date, days | The same as the page's action, from a fresh store |
-| `book_groom` | irreversible, in the groomer's window | `https://pawpass-lodge-clns.pages.dev`, `http://127.0.0.1:8080` | service, location, date and time, weight and coat | The reference such as `SNS-7QK2MD`, the date, the time, the location and the price |
+| `book_groom` | irreversible, in the groomer's window | `https://pawpass-lodge-clns.pages.dev` | service, location, date and time, weight and coat | The reference such as `SNS-7QK2MD`, the date, the time, the location and the price |
 
 For `book_groom`, the caller's chat asks the visitor to open the groomer's window. There the owner sees the service, time, place, dog's size and coat, price lines and terms, and types the dog's name. The calling chat never gets the dog's name.
 

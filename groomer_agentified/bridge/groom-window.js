@@ -16,12 +16,11 @@ import { SiteStore } from "../js/site-store.js";
  */
 export class GroomWindow {
   /**
-   * The sites allowed to make the groomer's shared booking: Hudson Paws Lodge, hosted
-   * and on this machine. Never "*".
+   * The sites allowed to make the groomer's shared booking: Hudson Paws Lodge's live
+   * site only. Never "*".
    */
   static CALLERS = [
     "https://pawpass-lodge-clns.pages.dev",
-    "http://127.0.0.1:8080",
   ];
 
   /**

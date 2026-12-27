@@ -14,7 +14,7 @@ node ../agentic-web/skills/agentify-website/scripts/serve_site.mjs lodge_agentif
 
 Open http://127.0.0.1:8080/. Then open **⚙ AI model settings**, add your own key and select **Save and start**. On `127.0.0.1` the runtime also saves the key in a cookie that any local site can read, so use a key with a low spending limit. When you are done, select **Delete setup** under **Advanced settings (optional)**, then close the tab: an open tab keeps using the key until it is closed.
 
-The lodge is served on `127.0.0.1`, the clinic on `localhost` and the groomer on `[::1]`, so the three local sites never share that key cookie. The lodge calls the partners' live https sites, not the local ones.
+The lodge is served on `127.0.0.1`, the clinic on `localhost` and the groomer on `[::1]`, so the three local sites never share that key cookie. The lodge calls the partners' live https sites, not the local ones. Their windows accept writes only from the live lodge, so a local lodge can read from the partners but cannot check vaccines or book through them.
 
 ## Test it
 

@@ -14,7 +14,7 @@ node ../agentic-web/skills/agentify-website/scripts/serve_site.mjs clinic_agenti
 
 Open http://localhost:8081/. Then open **⚙ AI model settings**, add your own key and select **Save and start**. On `localhost` the runtime also saves the key in a cookie that any local site can read, so use a key with a low spending limit. When you are done, select **Delete setup** under **Advanced settings (optional)**, then close the tab: an open tab keeps using the key until it is closed.
 
-The clinic is served on `localhost` and Hudson Paws Lodge on `127.0.0.1:8080`, so the two sites never share that key cookie.
+The clinic is served on `localhost` and Hudson Paws Lodge on `127.0.0.1:8080`, so the two sites never share that key cookie. The window's writes accept only the live lodge, https://pawpass-lodge-clns.pages.dev, so a local lodge cannot make them.
 
 ## Test it
 
@@ -67,7 +67,7 @@ The network URL is **`https://pawpass-clinic-wlcs.pages.dev/riverside_clinic`**,
 | Action | Effect | Callers | The calling agent passes | Comes back |
 | --- | --- | --- | --- | --- |
 | `open_slots` | read | `"*"`: every site. It returns only public times and prices, as the owner confirmed. | `fromDate`, `days`, `before`, `limit` | The same as the page's action, from a fresh store |
-| `share_vaccine_status` | irreversible, in the clinic's window | `https://pawpass-lodge-clns.pages.dev`, `http://127.0.0.1:8080` | vaccines and a valid-through date | A reference such as `RAC-CHK-7QK2MD`, and per vaccine, valid and its expiry date |
+| `share_vaccine_status` | irreversible, in the clinic's window | `https://pawpass-lodge-clns.pages.dev` | vaccines and a valid-through date | A reference such as `RAC-CHK-7QK2MD`, and per vaccine, valid and its expiry date |
 | `reserve_booster` | irreversible, in the clinic's window | the same two | the slot (its date and time, its `slotId`, or both) and one vaccine | The reference, the date and time, and the vaccine |
 
 For both writes, the caller's chat asks the visitor to open the clinic's window. There the owner sees what will happen and types the pet ID and last name. The calling chat never gets the pet ID, the pet's name, breed or weight, or the owner's details. The assistant is told never to ask for them, or repeat them, when another site's assistant asks. If another site's request contains a pet ID or a name anyway, the desk ignores it and does not pass it on to `appointments`, and the window asks the owner. The shared `reserve_booster` takes only a slot and a vaccine, so those details cannot reach it as arguments either.

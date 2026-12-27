@@ -18,9 +18,9 @@ const { SiteStore, App } = SiteHarness;
  */
 class BridgeActionsTest {
   /**
-   * The lodge, hosted and on this machine: the only sites that may book.
+   * The lodge's live site: the only site that may book.
    */
-  static LODGE = ["https://pawpass-lodge-clns.pages.dev", "http://127.0.0.1:8080"];
+  static LODGE = ["https://pawpass-lodge-clns.pages.dev"];
 
   /**
    * List the bridge's actions by name.
@@ -60,7 +60,7 @@ class BridgeActionsTest {
     page.head = new StubElement("head");
     globalThis.document = page;
     try {
-      const result = definition.execute(args, {callerOrigin: "http://127.0.0.1:8080"});
+      const result = definition.execute(args, {callerOrigin: "https://pawpass-lodge-clns.pages.dev"});
       return {result, page};
     } finally {
       globalThis.document = BridgeActionsTest.pageDocument;
@@ -229,7 +229,7 @@ class BridgeActionsTest {
     const { result, page } = BridgeActionsTest.openWindow(write, {service: "groom", location: "lodge", date: free.date, time: free.time, weightLb: 70, coat: "double"});
     assert.ok(result instanceof Promise, JSON.stringify(result));
     const shown = BridgeActionsTest.text(page.body);
-    for (const part of ["Full groom, 90 minutes", "Large (70 lb), double coat", "Lodge visit fee", "$125.00, paid at the groom", "cannot be cancelled online", free.label, "127.0.0.1:8080"]) {
+    for (const part of ["Full groom, 90 minutes", "Large (70 lb), double coat", "Lodge visit fee", "$125.00, paid at the groom", "cannot be cancelled online", free.label, "pawpass-lodge-clns.pages.dev"]) {
       assert.ok(shown.includes(part), `The window does not show ${part}: ${shown}`);
     }
     const input = page.body.querySelectorAll("input")[0];

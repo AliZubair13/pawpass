@@ -17,12 +17,11 @@ import { SiteStore } from "../js/site-store.js";
  */
 export class ClinicWindow {
   /**
-   * The sites allowed to make the clinic's shared writes: Hudson Paws Lodge, hosted and
-   * on this machine. Never "*".
+   * The sites allowed to make the clinic's shared writes: Hudson Paws Lodge's live site
+   * only. Never "*".
    */
   static CALLERS = [
     "https://pawpass-lodge-clns.pages.dev",
-    "http://127.0.0.1:8080",
   ];
 
   /**

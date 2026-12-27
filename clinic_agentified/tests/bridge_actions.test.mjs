@@ -18,9 +18,9 @@ const { SiteStore, App } = SiteHarness;
  */
 class BridgeActionsTest {
   /**
-   * The lodge, hosted and on this machine: the only sites that may make the writes.
+   * The lodge's live site: the only site that may make the writes.
    */
-  static LODGE = ["https://pawpass-lodge-clns.pages.dev", "http://127.0.0.1:8080"];
+  static LODGE = ["https://pawpass-lodge-clns.pages.dev"];
 
   /**
    * Every string from the demo records that must never reach another site's chat.
@@ -60,7 +60,7 @@ class BridgeActionsTest {
     page.head = new StubElement("head");
     globalThis.document = page;
     try {
-      const result = definition.execute(args, {callerOrigin: "http://127.0.0.1:8080"});
+      const result = definition.execute(args, {callerOrigin: "https://pawpass-lodge-clns.pages.dev"});
       return {result, page};
     } finally {
       globalThis.document = BridgeActionsTest.pageDocument;
@@ -235,7 +235,7 @@ class BridgeActionsTest {
     assert.ok(result instanceof Promise);
     const shown = BridgeActionsTest.text(page.body);
     assert.ok(shown.includes("DHPP, Bordetella") && shown.includes("Sun, Aug 1, 2027"), shown);
-    assert.ok(shown.includes("127.0.0.1:8080"), "The window does not name the site that asked.");
+    assert.ok(shown.includes("pawpass-lodge-clns.pages.dev"), "The window does not name the site that asked.");
     const inputs = BridgeActionsTest.find(page.body, "input");
     assert.equal(inputs[0].focused, true, "The pet ID field does not start with focus.");
     globalThis.document = page;
