@@ -187,7 +187,7 @@ class AgentifiedSiteTest {
       assert.ok(instructions.includes("Then give what the page offers instead"));
       assert.ok(instructions.includes("This groomer cannot do medicated or flea treatments, groom cats, pick up or drop off dogs (except grooming visits at Hudson Paws Lodge)"));
       assert.ok(instructions.includes("Dates: never ask the visitor to type a date as YYYY-MM-DD."));
-      assert.ok(instructions.includes('A date without a year, such as "Feb 15", is the next one on or after today.'));
+      assert.ok(instructions.includes('A date without a year, such as "Feb 15", is the next one on or after today;'));
     }
     assert.ok(front.instructions.includes("Do not ask the visitor to confirm an irreversible action"));
     assert.ok(front.instructions.includes("never ask for or repeat a dog's name, even one it contains: say the groomer's window will ask the owner for it."));
@@ -365,7 +365,7 @@ class AgentifiedSiteTest {
     const result = await runAgent(ctx, ctx.frontMan, "What times are free for a bath at the salon next Tuesday?", null, []);
     const system = model.calls[0].messages[0].content;
     assert.ok(system.includes('"Friday" or "next Friday" is the first Friday after today.'));
-    assert.ok(system.includes('Copy each date\'s weekday label from a tool result, such as "Tue, Feb 16, 2027"; never work out a weekday yourself.'));
+    assert.ok(system.includes('Copy each weekday label from a tool result, such as "Tue, Feb 16, 2027"; never work one out.'));
     assert.deepEqual(model.toolResults(1)[0].result.today, {date: "2026-12-24", label: "Thu, Dec 24, 2026"});
     const [, listing] = model.toolResults(2);
     assert.equal(listing.status, "succeeded");

@@ -123,6 +123,12 @@ export class SiteStore {
   static MAX_ADVANCE_DAYS = 60;
 
   /**
+   * The most free start times any list gives, earliest first, so the assistant can
+   * offer them all as choices.
+   */
+  static SLOT_LIST_MAX = 6;
+
+  /**
    * The length of the pre-booked blocks, in minutes.
    */
   static BLOCK_MINUTES = 30;
@@ -683,7 +689,9 @@ export class SiteStore {
    * :param input.days: How many days to list from date, 1 by default, at most 7.
    * :return: {ok: true, today, bookable, catalog, times} with times null or
    *   {service, location, days: [{date, label, open, closedReason, hours, available}],
-   *   availableCount}, or a refusal.
+   *   availableCount, more, nextAvailable}, or a refusal. The days list the earliest
+   *   SLOT_LIST_MAX free times in all; more is true when others were left out, and
+   *   availableCount counts them all.
    */
   publicSlots(input) {
     const { today, service, location, date, days = 1 } = input ?? {};
@@ -714,6 +722,7 @@ export class SiteStore {
     }
     const list = [];
     let availableCount = 0;
+    let shown = 0;
     for (let offset = 0; offset < days; offset += 1) {
       const day = SiteStore.isDate(first) ? SiteStore.addDays(first, offset) : first;
       if (offset > 0 && day > latest) {
@@ -723,12 +732,14 @@ export class SiteStore {
       if (!slots.ok) {
         return slots;
       }
-      const available = slots.slots.filter((slot) => slot.available).map((slot) => ({
+      const free = slots.slots.filter((slot) => slot.available);
+      const available = free.slice(0, Math.max(0, SiteStore.SLOT_LIST_MAX - shown)).map((slot) => ({
         time: slot.time,
         timeLabel: slot.timeLabel,
         endLabel: slot.endLabel,
       }));
-      availableCount += available.length;
+      availableCount += free.length;
+      shown += available.length;
       list.push({
         date: slots.date,
         label: slots.label,
@@ -745,6 +756,7 @@ export class SiteStore {
       location: { id: place.id, name: place.name, address: place.address },
       days: list,
       availableCount: availableCount,
+      more: availableCount > shown,
       nextAvailable: availableCount === 0 ? this.nextAvailableDay(today, list.at(-1).date, service, location) : null,
     };
     return result;
@@ -772,7 +784,7 @@ export class SiteStore {
           date: slots.date,
           label: slots.label,
           hours: slots.hours?.label ?? null,
-          available: available.map((slot) => ({ time: slot.time, timeLabel: slot.timeLabel, endLabel: slot.endLabel })),
+          available: available.slice(0, SiteStore.SLOT_LIST_MAX).map((slot) => ({ time: slot.time, timeLabel: slot.timeLabel, endLabel: slot.endLabel })),
         };
       }
     }

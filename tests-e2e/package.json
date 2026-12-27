@@ -1,0 +1,12 @@
+{
+  "name": "pawpass-e2e",
+  "private": true,
+  "description": "End-to-end run of the Max flow against the live PawPass sites. Not deployed.",
+  "type": "module",
+  "scripts": {
+    "max-flow": "node max_flow.e2e.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}

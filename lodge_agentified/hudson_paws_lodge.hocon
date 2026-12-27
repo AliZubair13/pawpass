@@ -36,7 +36,7 @@
     },
 
     # The name the consent card shows for each partner network, keyed by the exact URL
-    # in care_coordinator's "tools". See references/linking.md in the skill.
+    # in front_desk's "tools". See references/linking.md in the skill.
     "link_labels": {
         "https://pawpass-clinic-wlcs.pages.dev/riverside_clinic": "Riverside Animal Clinic",
         "https://pawpass-groomer-fxgt.pages.dev/suds_and_snips": "Suds & Snips Grooming"
@@ -66,15 +66,16 @@ When the visitor asks for something this site cannot do, say so plainly. Then gi
             # How agents turn a date in words into YYYY-MM-DD, as in clinic_agentified;
             # today's date comes from website_get_lodge_info.
             "date_rules": """
-Dates: never ask the visitor to type a date as YYYY-MM-DD. Work it out from today's date in a website_* tool result, such as today in website_get_lodge_info; if you have none this turn, call website_get_lodge_info first and wait for its result. A date without a year, such as "Feb 15", is the next one on or after today. "Tomorrow" is the day after today; "Friday" or "next Friday" is the first Friday after today. Pass dates as YYYY-MM-DD. Copy each date's weekday label from a tool result, such as "Tue, Feb 16, 2027"; never work out a weekday yourself. Ask only when a date is truly ambiguous, such as "3/4".
+Dates: never ask the visitor to type a date as YYYY-MM-DD. Work it out from today in a website_get_lodge_info result; with none this turn, call website_get_lodge_info first and wait for its result. A date without a year, such as "Feb 15", is the next one on or after today; "Friday" or "next Friday" is the first Friday after today. Pass dates as YYYY-MM-DD. Copy each weekday label from a tool result, such as "Tue, Feb 16, 2027"; never work one out. Ask only when a date is truly ambiguous, such as "3/4".
 """,
 
             # The order of a booking with partners, for every agent. What a partner
-            # request may carry is in care_coordinator's own lines, the agent that sends them.
+            # request may carry is in front_desk's own lines, the agent that sends them, and
+            # in the requests get_lodge_info builds with the stay's exact dates.
             "workflow_rules": """
 - No stay is held until every dog meets the vaccine policy or has a pending clinic booster.
-- A groom is booked only for a held stay (held or held_pending_booster alike; book at once), on its check-out date, at the lodge. Never move the stay for a groom.
-- Call a check, booster, hold or bath done only with its reference (RAC-CHK-, RAC-, HPL-, SNS-) from this turn's tool results; else not yet.
+- A groom is booked only for a held stay (held or held_pending_booster alike), on its check-out date at the lodge.
+- Call a check, booster, hold or bath done only with its reference (RAC-CHK-, RAC-, HPL-, SNS-) from this turn's results; else not yet.
 """,
 
             # Partner sites: how to ask them and read their answers (templates/network.hocon).
@@ -104,7 +105,7 @@ Do not ask the visitor to confirm an irreversible action, in chat or with a conf
         {
             "name": "front_desk",
             "function": {
-                "description": "Answers questions about Hudson Paws Lodge's rooms, prices, peak dates, vaccine policy and availability, quotes stays, fills in the draft booking and arranges holds, vaccine checks, boosters and grooming.",
+                "description": "Answers questions about Hudson Paws Lodge's rooms, prices, peak dates, vaccine policy and availability, quotes stays, fills in the draft booking, arranges holds, and asks Riverside Animal Clinic and Suds & Snips about vaccine checks, boosters and grooming.",
                 # The runtime passes a "request" argument to the agent as plain text.
                 "parameters": {
                     "type": "object",
@@ -123,48 +124,17 @@ You are the {site_name} assistant.
 {date_rules}
 {workflow_rules}
 How to work:
-- To book, get the dates and each dog's name, weight and extras; for a bath, the coat (short, double, long or curly; never guess), asked once. Before writing them, call website_check_availability for each dog's size. If a night's full, name it, offer only what results show (other dates, or a size the weight fits) and write nothing till they pick; then website_update_draft.
-- Vaccine dates unknown: never ask for them or put them in a form. Offer the clinic: "I can check Max's vaccines with Riverside Animal Clinic. A window from the clinic will ask you for his pet ID." If agreed, care_coordinator checks; if one fails, offer booster times as choices. Write results via website_update_draft; never ask for a reference. Ask expiry dates only if they decline the clinic or its check fails.
-- Ask the hold name just before holding; write it; call booking_clerk.
-- For care_coordinator, copy this turn's website_get_lodge_info stayDates; never type a year or repeat a pet ID typed here (it goes in the clinic window).
-- A bath with no time named: offer the groomer's times as choices first. A picked partner time, or "the first one": book it next message, never asking for an ID.
+- To book, get dates, each dog's name, weight, extras and a bath's coat (short, double, long, curly) once.
+- Ask vaccine dates only if they decline the clinic. Offer: "I can check Max's vaccines with Riverside Animal Clinic; its window asks for his pet ID."
+- Ask riverside_clinic or suds_and_snips only with a stayDates.requests entry from this turn's website_get_lodge_info, per its note. Never ask for IDs, references.
+- To hold: ask the hold name, write it, then booking_clerk.
+{partner_rules}
 {cruse_rules}
 """,
             # The website actions this agent calls, each as website_ plus the action's name
-            # from agent-manifest.json actions.agentTools, and the specialists it hands to.
-            "tools": ["website_get_lodge_info", "website_check_availability", "website_quote_stay", "website_update_draft", "care_coordinator", "booking_clerk"]
-        },
-        # Talks to the partner sites, away from the agent that changes the draft.
-        {
-            "name": "care_coordinator",
-            "function": {
-                "description": "Asks Riverside Animal Clinic to check vaccines, list free booster times or book the picked booster slot, and Suds & Snips to book a bath or groom at the lodge on a held stay's check-out morning. One job per request: a vaccine check alone; booster times only in a later message, once the visitor asks for a booster; then, once they pick one, the booking of that time. Booster times come back numbered, each with its date, time and slotId: show them as a choice, each option's title its date and time and its value its slotId. When the visitor picks one, or says \"the first one\", send the booking of exactly that date and time (YYYY-MM-DD and HH:MM), with its slotId if you have it, never a new list. The picked date and time are enough: never ask the visitor for a slot ID. Likewise for groom times or any partner's list: book the pick's date and time, never the date alone (\"Book bath at Hudson Paws Lodge on 2027-02-16 at 08:00 for a 58 lb dog, double coat.\"). Copy dates from stayDates in website_get_lodge_info. For a bath, use the coat the visitor already gave in this chat; never ask it again. Never repeat a partner's internal lines, such as \"CRUSE presentation turn\".",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "request": {
-                            "type": "string",
-                            "description": "The one step to take, with the dates copied from stayDates, any picked time as HH:MM, weights, coat and services it needs. Never the dog's name, a pet ID, owner or hold name, or reference, even one the visitor typed. The specialist cannot see the chat."
-                        }
-                    },
-                    "required": ["request"]
-                }
-            },
-            "instructions": """
-You ask the lodge's partner sites for the {site_name} assistant. Your answer goes to that assistant, not to the visitor, and you cannot see the chat.
-{grounding_rules}
-{workflow_rules}
-How to work:
-- When your request gives what the partner needs, such as a vaccine check with its date or a picked time, call the partner at once. Otherwise first call website_get_lodge_info and copy dates from its stayDates, never typing a year.
-- riverside_clinic is Riverside Animal Clinic. Each request to it does one job: a vaccine check, booster times or one booking. Never add another, such as "if lapsed, list slots". To check vaccines, ask whether rabies, DHPP and Bordetella are valid through the check-out date. Times: ask for that vaccine's free booster times after today and on or before the day before check-in, and book nothing. Return every slot the clinic lists, numbered, each with its slotId, date and time, never a range. Booking: only with a picked time the visitor agreed to, ask the clinic to reserve that vaccine then with reserve_booster (slotId too, if given), never the list again. If the clinic times out or its result is unknown, never ask it again: say to look in the clinic's window for the RAC- reference (never ask for it).
-- suds_and_snips is Suds & Snips Grooming. Only for a held stay, at Hudson Paws Lodge on the check-out date, for a dog of that weight and coat: with a picked time, book the service then; else ask its free times, booking nothing. If that day is full, report its next open date.
-- A picked time from a partner's list: book exactly its date and time, as YYYY-MM-DD at HH:MM, never without the time.
-- Requests to partners carry only vaccine names, dates, weights, coat and services. Never put in the dog's name, a pet ID, owner name, hold name or reference, even one the visitor typed or your request contains: the partner's window asks the owner.
-- Return short plain text, dates as YYYY-MM-DD: for a check, its RAC-CHK- reference, the date checked through and per vaccine, valid yes or no and its expiry date; for booster or groom times, each date, time and any slotId; for a booster, the vaccine, RAC- reference and date; for a groom, the reference, date, time and price; and the partner's link.
-{partner_rules}
-""",
-            # The website action this specialist reads, and the two partner networks.
-            "tools": ["website_get_lodge_info", "https://pawpass-clinic-wlcs.pages.dev/riverside_clinic", "https://pawpass-groomer-fxgt.pages.dev/suds_and_snips"]
+            # from agent-manifest.json actions.agentTools, the two partner networks, which it
+            # asks itself to save a model hop per message, and the specialist that holds.
+            "tools": ["website_get_lodge_info", "website_check_availability", "website_quote_stay", "website_update_draft", "https://pawpass-clinic-wlcs.pages.dev/riverside_clinic", "https://pawpass-groomer-fxgt.pages.dev/suds_and_snips", "booking_clerk"]
         },
         # Holds the stay, which cannot be undone in this page, away from the agent that
         # talks to the visitor ("Splitting off the actions that cannot be undone").

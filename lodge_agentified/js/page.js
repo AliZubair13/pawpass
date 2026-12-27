@@ -312,9 +312,39 @@ export class App {
       checkIn: SiteStore.dated(stay.checkIn),
       checkOut: SiteStore.dated(stay.checkOut),
       vaccinesValidThrough: stay.checkOut,
-      note: "Copy these dates exactly, as YYYY-MM-DD, into partner requests: vaccines checked through vaccinesValidThrough, a groom on checkOut. Never type a year from memory." +
-        (stay.source === "held" ? " A held stay, held or held_pending_booster alike, can have its groom booked now." : ""),
+      requests: App.partnerRequests(stay, App.today().date),
+      note: App.REQUESTS_NOTE +
+        (stay.source === "held" ? " A held stay, held or held_pending_booster alike, can have its groom booked now." : " A groom is asked only once the stay is held."),
     };
+  }
+
+  /**
+   * How to use stayDates.requests, for the assistant, which reads it in the same result.
+   */
+  static REQUESTS_NOTE = "Send riverside_clinic or suds_and_snips one of these requests as written, with the dates as given, filling only its <...> parts: never add a name, pet ID or reference, even one the visitor typed (a pet ID goes only in the clinic's window). One job per partner per message: the vaccine check; boosterTimes only once the visitor wants a booster after a failed check; groomTimes first unless the visitor named a time. Show listed times as a choice: title the date and time, value \"YYYY-MM-DD HH:MM\". A pick, or \"the first one\", is booked next message with that date and HH:MM, never asking for an ID. Record results and boosters with website_update_draft; never ask the visitor for a reference. If a partner times out, never ask it again: say to look in its window.";
+
+  /**
+   * The partner requests for a stay, with its exact dates written in by the page, so
+   * the assistant never types a year. Each <...> part is for the assistant to fill from
+   * the chat or the partner's list. Grooms only for a held stay, on its check-out date.
+   * None names the dog, the owner, the stay or a pet ID.
+   *
+   * :param stay: {source, checkIn, checkOut} with YYYY-MM-DD dates.
+   * :param today: Today's date, YYYY-MM-DD.
+   * :return: {vaccineCheck, boosterTimes, bookBooster, groomTimes?, bookGroom?}.
+   */
+  static partnerRequests(stay, today) {
+    const lastBoosterDay = SiteStore.addDays(stay.checkIn, -1);
+    const requests = {
+      vaccineCheck: `Are rabies, DHPP and Bordetella valid through ${stay.checkOut}?`,
+      boosterTimes: `Free <vaccine> booster times after ${today}, on or before ${lastBoosterDay}? Book nothing.`,
+      bookBooster: "Reserve the <vaccine> booster on <YYYY-MM-DD> at <HH:MM> with reserve_booster.",
+    };
+    if (stay.source === "held") {
+      requests.groomTimes = `Free <bath or groom> times at Hudson Paws Lodge on ${stay.checkOut} for a <weight> lb dog, <coat> coat? Book nothing.`;
+      requests.bookGroom = `Book <bath or groom> at Hudson Paws Lodge on ${stay.checkOut} at <HH:MM> for a <weight> lb dog, <coat> coat.`;
+    }
+    return requests;
   }
 
   /**

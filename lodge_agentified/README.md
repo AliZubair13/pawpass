@@ -39,8 +39,7 @@ The network is `hudson_paws_lodge`, with the model `alibaba/qwen3.8-flash` (the 
 
 | Agent | Role | Tools |
 | --- | --- | --- |
-| `front_desk` | Front agent. It answers about rooms, prices, peak dates, the vaccine policy and availability, quotes, and fills in the draft. | `website_get_lodge_info`, `website_check_availability`, `website_quote_stay`, `website_update_draft`, `care_coordinator`, `booking_clerk` |
-| `care_coordinator` | Talks to the two partner sites, one step at a time. It cannot see the chat or change the draft: it reports back, and `front_desk` writes the results into the draft. | `website_get_lodge_info`, the clinic's and the groomer's networks |
+| `front_desk` | Front agent. It answers about rooms, prices, peak dates, the vaccine policy and availability, quotes, fills in the draft, and asks the two partner sites itself, one step at a time. | `website_get_lodge_info`, `website_check_availability`, `website_quote_stay`, `website_update_draft`, the clinic's and the groomer's networks, `booking_clerk` |
 | `booking_clerk` | Holds the stay, which cannot be undone in this page. It cannot see the chat. | `website_get_lodge_info`, `website_hold_booking` |
 
 Shared rules in `commondefs.replacement_strings`:
@@ -48,11 +47,13 @@ Shared rules in `commondefs.replacement_strings`:
 - `workflow_rules`:
   - No stay is held until every dog meets the vaccine policy or has a pending clinic booster. Clinic results go into the draft, and the page's own check decides.
   - A groom is booked only after the stay is held, only on its check-out date, at the lodge. If that day is full, the assistant offers the groomer's next open date, which the visitor books on the groomer's site, or no groom. It never moves the stay to fit a groom.
-- `partner_rules` is the skill's template text, on `care_coordinator`.
+- `partner_rules` is the skill's template text, on `front_desk`.
+
+There used to be a `care_coordinator` agent between `front_desk` and the partners. It cost one or two extra model calls per partner message, which pushed messages toward the runtime's 90 seconds, so `front_desk` now calls the partners itself. `booking_clerk` stays separate, so the hold is still away from the agent that talks to the visitor.
 
 How the assistant asks:
 - Before it starts or changes a draft's dates or dogs, it checks rooms with `check_availability`. If a night is full, it names that night and offers only what the data supports: other dates, or another room size if the dog's weight fits it. The size comes from the weight, so a 72 lb dog can only take a large room. It writes nothing until the visitor picks. `quote_stay` does not check rooms, so it cannot find a full night.
-- It does not ask for vaccine dates, and never puts vaccine date fields in a chat form. It offers "I can check Max's vaccines with Riverside Animal Clinic. A window from the clinic will ask you for his pet ID." It asks for the dates only if the visitor declines the clinic or the check fails.
+- It does not ask for vaccine dates. It offers "I can check Max's vaccines with Riverside Animal Clinic; its window asks for his pet ID." It asks for the dates only if the visitor declines the clinic.
 - When the visitor wants a bath, it asks the dog's coat (short, double, or long or curly) together with the other stay details, once. The groom request later uses that answer from the chat, so the coat is not asked again.
 - It asks for the name to hold the stay under only just before the hold.
 
@@ -62,7 +63,7 @@ The assistant declines payments, cats and other animals, medical advice and shot
 
 | Action | Effect | Wraps |
 | --- | --- | --- |
-| `get_lodge_info` | read | `App.page.infoOnly`. Returns today with its weekday, the catalog with peak periods and the vaccine policy, the bookable dates, 30 nights of rooms left per size, the draft with its version, the stays held in this page, and the partners' links. |
+| `get_lodge_info` | read | `App.page.infoOnly`. Returns today with its weekday, the catalog with peak periods and the vaccine policy, the bookable dates, 30 nights of rooms left per size, `stayDates`, the draft with its version, the stays held in this page, and the partners' links. `stayDates` has the stay's exact dates and `requests`, the partner requests with those dates written in by the page (see below), and a note on using them. |
 | `check_availability` | read | `App.page.availabilityOnly`, which calls `SiteStore.publicAvailability`. |
 | `quote_stay` | read | `App.page.quoteOnly`, which calls `SiteStore.publicQuote`. It prices dogs by weight, suite and add-ons, without names, and never touches the page's price panel. |
 | `update_draft` | write | `App.page.updateDraft`. One checked change to any of the dates, the owner's name and the dogs, with weight, suite, add-ons, vaccine expiry dates and pending clinic boosters. A refusal changes nothing. |
@@ -74,7 +75,7 @@ A hold whose vaccines pass gets status `held`. One that relies on a clinic boost
 
 ## Linked site
 
-`care_coordinator` asks two partner networks, named in `allowed_peers` with `peer_policy` closed:
+`front_desk` asks two partner networks, named in `allowed_peers` with `peer_policy` closed:
 
 | Partner | Network URL | Label on the consent card |
 | --- | --- | --- |
@@ -82,15 +83,25 @@ A hold whose vaccines pass gets status `held`. One that relies on a clinic boost
 | Suds & Snips | `https://pawpass-groomer-fxgt.pages.dev/suds_and_snips` | Suds & Snips Grooming |
 
 - **The consent card.** Before anything is sent, a card shows the partner's label, its host and the first 140 characters of the request. The visitor allows or declines. **Always allow** skips the card for every partner on that host until the page is reloaded.
-- **What a request contains.** Only vaccine names, dates, weights, coat and services. For example: "Are rabies, DHPP and Bordetella valid through 2027-02-16?" The assistant is told never to put pet IDs, owner names, hold names, references, emails or phone numbers in a request, even ones the visitor typed in the chat. If the visitor types a pet ID in the lodge chat, the assistant does not repeat it, and says to type it only in the clinic's window. The runtime does not filter requests, so the visitor checks each one on the card. A live run once copied a typed pet ID and last name into a clinic request, which is why this rule is now in both `front_desk` and `care_coordinator`, and why a test covers it.
+- **What a request contains.** The page writes each request in `get_lodge_info`'s `stayDates.requests`, with the stay's dates already in it, so the model never types a year. The assistant fills in only the `<...>` parts: the vaccine, a picked date and time, the weight, the coat and bath or groom.
+
+  | Request | Text (stay Feb 12 to 16, 2027, asked on Dec 25, 2026) |
+  | --- | --- |
+  | `vaccineCheck` | Are rabies, DHPP and Bordetella valid through 2027-02-16? |
+  | `boosterTimes` | Free `<vaccine>` booster times after 2026-12-25, on or before 2027-02-11? Book nothing. |
+  | `bookBooster` | Reserve the `<vaccine>` booster on `<YYYY-MM-DD>` at `<HH:MM>` with reserve_booster. |
+  | `groomTimes` (held stay only) | Free `<bath or groom>` times at Hudson Paws Lodge on 2027-02-16 for a `<weight>` lb dog, `<coat>` coat? Book nothing. |
+  | `bookGroom` (held stay only) | Book `<bath or groom>` at Hudson Paws Lodge on 2027-02-16 at `<HH:MM>` for a `<weight>` lb dog, `<coat>` coat. |
+
+  None has a name, pet ID or reference. The note says never to add one, even one the visitor typed: a pet ID goes only in the clinic's window. On top of that, `site.js` takes dog and owner names, pet IDs and references out of every partner request before it is sent (see Limits).
 - **Where it runs.** The partner's network runs in this browser, on the visitor's key, with only the actions the partner's bridge shares with this site. A call costs more than the card's token estimate. The runtime allows one call per partner per visitor message, so a vaccine check, booster times, the booster booking and a groom are separate messages.
 - **The clinic** shares `open_slots` with every site, and `share_vaccine_status` and `reserve_booster` with this site only. Both writes open in the clinic's own window, where the owner types the pet ID and last name.
-  - Each clinic request does one job: a vaccine check, booster times or one booking, never two. The vaccine check goes on its own, with the check-out date, and `care_coordinator` sends it at once without reading the lodge first. It returns each vaccine's status and expiry date, with a `RAC-CHK-` reference. Booster times come only in a later message, once the visitor asks for a booster.
-  - A booster takes two messages. First the clinic lists its earliest free times (`open_slots` with `limit` 6, a read, with no window), numbered, each with its `slotId`. `care_coordinator` returns them all, and `front_desk` shows them as a choice: each option's title is the date and time, and its value is the `slotId`. The chat history keeps that choice. When the visitor picks one, or says "the first one", the next message books exactly that date and time with `reserve_booster`, with the `slotId` if it has one, never a new list. The clinic accepts a date and time without a `slotId`, so the assistant never needs one, and it is told never to ask the visitor for a slot ID or any other internal ID. (A live run once asked the visitor for the slot ID after a pick; the `site.js` label fix did not cause it, and a test checks the `slotId`s survive it.) In the visitor's next message, `care_coordinator` asks the clinic to book the picked time straight away, without reading the lodge first. The clinic's desk books it with `reserve_booster`, with no hop to another agent, and returns a `RAC-` reference, the date and time, and the vaccine. `front_desk` then records it with `update_draft` as a pending booster. If the clinic call times out or its result is unknown, the assistant does not ask again: it says to look in the clinic's window for the `RAC-` reference.
+  - Each clinic request does one job: a vaccine check, booster times or one booking, never two. The vaccine check goes on its own, with the check-out date. It returns each vaccine's status and expiry date, with a `RAC-CHK-` reference. Booster times come only in a later message, once the visitor asks for a booster.
+  - A booster takes two messages. First the clinic lists its earliest free times (`open_slots`, a read, with no window). The clinic's code never gives more than 6, so all of them fit in one choice. `front_desk` shows them as a choice: each option's title is the date and time, and its value is "YYYY-MM-DD HH:MM". The chat history keeps that choice. When the visitor picks one, or says "the first one", the next message books exactly that date and time with `reserve_booster`, never a new list. The clinic accepts a date and time without a `slotId`, so the assistant never needs one, and it never asks the visitor for a slot ID, reference or any other internal ID. The clinic's desk books it with `reserve_booster` and returns a `RAC-` reference, the date and time, and the vaccine. `front_desk` then records it with `update_draft` as a pending booster. If the clinic call times out or its result is unknown, the assistant does not ask again: it says to look in the clinic's window.
   - The assistant records the expiry dates and any booster in the draft.
-- **Suds & Snips** shares `quote` and `open_slots` with every site, and `book_groom` with this site only. The booking opens in the groomer's own window, where the owner types the dog's name, and returns a reference, date, time, location and price. The assistant books a bath at the lodge only on a held stay's check-out date. `book_groom` needs a time, so with no time picked the lodge first asks for the free times and books nothing; the visitor gets them as a choice. When the visitor picks one, or says "the first one", the next request carries the date and that time, such as "Book bath at Hudson Paws Lodge on 2027-02-16 at 08:00 for a 58 lb dog, double coat.", and the groomer's `bookings` agent calls `book_groom` with them. A live run once sent the date without the picked time, and the groomer booked nothing. The same rule holds for any list of times from a partner: a pick is booked by its date and time, never the date alone.
+- **Suds & Snips** shares `quote` and `open_slots` with every site, and `book_groom` with this site only. The booking opens in the groomer's own window, where the owner types the dog's name, and returns a reference, date, time, location and price. The assistant books a bath at the lodge only on a held stay's check-out date. `book_groom` needs a time, so with no time picked the lodge first asks for the free times (6 at most, from the groomer's code) and books nothing; the visitor gets them as a choice. When the visitor picks one, or says "the first one", the next request carries the date and that time, such as "Book bath at Hudson Paws Lodge on 2027-02-16 at 08:00 for a 58 lb dog, double coat.", and the groomer's `bookings` agent calls `book_groom` with them. A live run once sent the date without the picked time, and the groomer booked nothing. The same rule holds for any list of times from a partner: a pick is booked by its date and time, never the date alone.
 
-To try the partners on this machine instead, serve the clinic with `--port 8081 --open-as localhost` and the groomer with `--host ::1 --port 8083`, as their READMEs say. Then put `http://localhost:8081/riverside_clinic` and `http://[::1]:8083/suds_and_snips` in `care_coordinator`'s `tools`, `link_labels` and `allowed_peers`, and rebuild. Each site needs its own host name, so the key cookie never reaches another one.
+To try the partners on this machine instead, serve the clinic with `--port 8081 --open-as localhost` and the groomer with `--host ::1 --port 8083`, as their READMEs say. Then put `http://localhost:8081/riverside_clinic` and `http://[::1]:8083/suds_and_snips` in `front_desk`'s `tools`, `link_labels` and `allowed_peers`, and rebuild. Each site needs its own host name, so the key cookie never reaches another one.
 
 ## Shared with other sites (`bridge/`)
 

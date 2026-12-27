@@ -80,7 +80,7 @@ class SiteActions {
   static getLodgeInfoAction() {
     return {
       name: "get_lodge_info",
-      description: "Read today's date with its weekday, the lodge's catalog (room sizes by weight and nightly rates, suite, peak periods, add-ons, multi-dog discount, deposit, stay limits), the vaccine policy, the bookable check-in dates, rooms left per size for the next 30 nights, stayDates (exact dates to copy into partner requests), the draft booking with its version, the stays held in this page, and the partner sites with their links. Changes nothing. Call it first in each turn that needs today's date, such as to turn \"Feb 12\" or \"next Friday\" into YYYY-MM-DD, and before you change the draft or hold it.",
+      description: "Read today's date with its weekday, the lodge's catalog (room sizes by weight and nightly rates, suite, peak periods, add-ons, multi-dog discount, deposit, stay limits), the vaccine policy, the bookable check-in dates, rooms left per size for the next 30 nights, stayDates (the stay's exact dates and the partner requests to send, with a note on using them), the draft booking with its version, the stays held in this page, and the partner sites with their links. Changes nothing. Call it first in each turn that needs today's date, such as to turn \"Feb 12\" or \"next Friday\" into YYYY-MM-DD, and before you change the draft or hold it.",
       effect: "read",
       inputSchema: {
         type: "object",

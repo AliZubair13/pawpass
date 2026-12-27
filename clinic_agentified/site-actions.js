@@ -63,7 +63,7 @@ class SiteActions {
           type: "integer",
           minimum: 1,
           maximum: 12,
-          description: "How many free slots at most, earliest first, 6 when left out. With it or before, the result is only those slots: slotId, date and time each.",
+          description: "How many free slots at most, earliest first, 6 when left out; never more than 6 come back. With it or before, the result is only those slots: slotId, date and time each.",
         },
       },
     };
@@ -72,7 +72,7 @@ class SiteActions {
   /**
    * The description of open_slots. The bridge's open_slots uses it too.
    */
-  static OPEN_SLOTS_DESCRIPTION = "Read today's date with its weekday, the bookable dates, free booster appointment times (slotId and time) per day, and the clinic's facts: vaccines with prices, hours, closed dates, address and walk-ins. With limit or before, it returns only the earliest free slots (slotId, date and time) and today's date, small enough to offer as choices. Changes nothing. Call it first in each turn that needs today's date, such as to turn \"Feb 15\" or \"next Friday\" into YYYY-MM-DD, and before answering about times, prices, hours or dates.";
+  static OPEN_SLOTS_DESCRIPTION = "Read today's date with its weekday, the bookable dates, the earliest 6 free booster appointment times (slotId and time) by day, and the clinic's facts: vaccines with prices, hours, closed dates, address and walk-ins. With limit or before, it returns only the earliest free slots (slotId, date and time) and today's date, small enough to offer as choices. Changes nothing. Call it first in each turn that needs today's date, such as to turn \"Feb 15\" or \"next Friday\" into YYYY-MM-DD, and before answering about times, prices, hours or dates.";
 
   /**
    * Describe the read of free times and the clinic's public facts.

@@ -200,7 +200,7 @@ class AgentifiedSiteTest {
       assert.ok(!instructions.includes("When you have no website_* tools"));
       // The shared date rule: work dates out from today, never make the visitor type them.
       assert.ok(instructions.includes("Dates: never ask the visitor to type a date as YYYY-MM-DD."));
-      assert.ok(instructions.includes('A date without a year, such as "Feb 15", is the next one on or after today.'));
+      assert.ok(instructions.includes('A date without a year, such as "Feb 15", is the next one on or after today;'));
       assert.ok(instructions.includes("Ask only when a date is truly ambiguous"));
     }
     assert.ok(front.instructions.includes("Do not ask the visitor to confirm an irreversible action"));
@@ -323,8 +323,13 @@ class AgentifiedSiteTest {
     for (const slot of listing.days[1].available) {
       assert.match(slot.slotId, /^2026-12-26T(09|10|11):(00|30)$/);
     }
-    assert.ok(listing.days[3].available.length > 0 && listing.days[3].available.length <= 15);
-    assert.equal(listing.availableCount, listing.days.reduce((count, day) => count + day.available.length, 0));
+    // The earliest six free times in all, earliest first, and availableCount counts them all.
+    const shown = listing.days.flatMap((day) => day.available);
+    assert.equal(shown.length, 6);
+    assert.equal(listing.more, true);
+    const free = App.page.store.openSlots({today: SiteHarness.TODAY, fromDate: "2026-12-25", days: 4}).days.flatMap((day) => day.slots).filter((slot) => slot.available);
+    assert.deepEqual(shown.map((slot) => slot.slotId), free.slice(0, 6).map((slot) => slot.slotId));
+    assert.equal(listing.availableCount, free.length);
     assert.deepEqual(listing.clinic.vaccines.map((vaccine) => [vaccine.id, vaccine.price.display]), [
       ["rabies", "$30.00"],
       ["dhpp", "$40.00"],
@@ -446,7 +451,7 @@ class AgentifiedSiteTest {
     const result = await runAgent(ctx, ctx.frontMan, "Is MAX-4821 (owner Rivera) covered for Bordetella through Feb 15?", null, []);
     // The agent is told how to read dates, and the tool it calls first gives today.
     const system = model.calls[0].messages[0].content;
-    assert.ok(system.includes('A date without a year, such as "Feb 15", is the next one on or after today.'));
+    assert.ok(system.includes('A date without a year, such as "Feb 15", is the next one on or after today;'));
     assert.ok(system.includes("never ask the visitor to type a date as YYYY-MM-DD"));
     const [slots] = model.toolResults(1);
     assert.equal(slots.status, "succeeded");
@@ -942,9 +947,11 @@ class AgentifiedSiteTest {
     // Six by default: the six earliest free times, as the full listing shows them.
     assert.deepEqual(short.slots, free.slice(0, 6).map((slot) => ({slotId: slot.slotId, dateLabel: slot.dateLabel, timeLabel: slot.timeLabel})));
     assert.ok(JSON.stringify(short).length < 1000, "The short list is not small.");
+    // A larger limit still gives at most six, so every slot can be offered as a choice.
     const twelve = await SiteHarness.run(registry, "open_slots", {limit: 12, fromDate: "2026-12-24"});
     assert.equal(twelve.from.date, "2026-12-25");
-    assert.deepEqual(twelve.slots.map((slot) => slot.slotId), free.slice(0, 12).map((slot) => slot.slotId));
+    assert.deepEqual(twelve.slots.map((slot) => slot.slotId), free.slice(0, 6).map((slot) => slot.slotId));
+    assert.equal(twelve.more, true);
     // A range with fewer free slots than the limit lists them all, with more false.
     const oneDay = free[0].date;
     const day = await SiteHarness.run(registry, "open_slots", {fromDate: oneDay, before: oneDay, limit: 12});

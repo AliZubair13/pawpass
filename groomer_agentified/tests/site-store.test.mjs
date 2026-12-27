@@ -178,3 +178,26 @@ test("operations refuse a null or missing input instead of throwing", () => {
     }
   }
 });
+
+test("a list of free times gives the earliest six at most, and says when there are more", () => {
+  const store = new SiteStore();
+  const week = store.publicSlots({ today: TODAY, service: "bath", location: "salon", date: TUESDAY, days: 7 });
+  assert.equal(week.ok, true, week.reason);
+  const shown = week.times.days.flatMap((day) => day.available.map((slot) => `${day.date}T${slot.time}`));
+  assert.equal(shown.length, SiteStore.SLOT_LIST_MAX);
+  assert.equal(SiteStore.SLOT_LIST_MAX, 6);
+  assert.ok(week.times.availableCount > 6);
+  assert.equal(week.times.more, true);
+  // The earliest free times, in order, as the day-by-day slots give them.
+  const free = [];
+  for (let offset = 0; offset < 7; offset += 1) {
+    const date = SiteStore.addDays(TUESDAY, offset);
+    const day = store.openSlots({ today: TODAY, date, service: "bath", location: "salon" });
+    for (const slot of day.ok ? day.slots : []) {
+      if (slot.available) {
+        free.push(`${date}T${slot.time}`);
+      }
+    }
+  }
+  assert.deepEqual(shown, free.slice(0, 6));
+});

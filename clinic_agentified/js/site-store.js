@@ -79,10 +79,12 @@ export class SiteStore {
 
   /**
    * The short list of free slots (open_slots with limit or before): how many by default,
-   * and at most.
+   * and the most any list of free times gives, so the assistant can offer them all as
+   * choices. A larger limit, up to SLOT_LIST_ASK_MAX, still gives SLOT_LIST_MAX.
    */
   static SLOT_LIST_DEFAULT = 6;
-  static SLOT_LIST_MAX = 12;
+  static SLOT_LIST_MAX = 6;
+  static SLOT_LIST_ASK_MAX = 12;
 
   /**
    * About one slot in PRE_BOOKED_ONE_IN is already taken, picked from a hash of the
@@ -507,7 +509,8 @@ export class SiteStore {
    *   earlier.
    * :param input.before: The last day to look at, included; the last bookable day when
    *   left out or later than that.
-   * :param input.limit: How many slots at most, 1 to 12, 6 by default.
+   * :param input.limit: How many slots at most, 1 to 12, 6 by default; never more than
+   *   SLOT_LIST_MAX come back.
    * :return: {ok: true, today, from, through, slots: [{slotId, dateLabel, timeLabel}],
    *   more}, or a refusal. more is true when other free slots in the range were left out.
    */
@@ -529,9 +532,10 @@ export class SiteStore {
     if (before !== undefined && before < from) {
       return SiteStore.refusal(`The last day must be on or after ${SiteStore.dateLabel(from)}.`, "before");
     }
-    if (!Number.isInteger(limit) || limit < 1 || limit > SiteStore.SLOT_LIST_MAX) {
-      return SiteStore.refusal(`Limit must be a whole number from 1 to ${SiteStore.SLOT_LIST_MAX}.`, "limit");
+    if (!Number.isInteger(limit) || limit < 1 || limit > SiteStore.SLOT_LIST_ASK_MAX) {
+      return SiteStore.refusal(`Limit must be a whole number from 1 to ${SiteStore.SLOT_LIST_ASK_MAX}.`, "limit");
     }
+    const most = Math.min(limit, SiteStore.SLOT_LIST_MAX);
     const through = before === undefined || before > latest ? latest : before;
     const slots = [];
     let more = false;
@@ -541,7 +545,7 @@ export class SiteStore {
         if (!slot.available) {
           continue;
         }
-        if (slots.length === limit) {
+        if (slots.length === most) {
           more = true;
           break;
         }
@@ -568,8 +572,10 @@ export class SiteStore {
    * :param input.days: How many days to list, 7 by default.
    * :param input.before: With limit, the short list instead: see earliestFreeSlots.
    * :param input.limit: With before, the short list instead: see earliestFreeSlots.
-   * :return: {ok: true, today, bookable, from, to, availableCount, days, clinic}, or a
-   *   refusal. Each open day lists its free times as {slotId, time}.
+   * :return: {ok: true, today, bookable, from, to, availableCount, days, more, clinic}, or
+   *   a refusal. Each open day lists its free times as {slotId, time}: the earliest
+   *   SLOT_LIST_MAX in all, and more is true when others were left out. availableCount
+   *   counts them all.
    */
   publicSlots(input) {
     const { today, fromDate, days = 7, before, limit } = input ?? {};
@@ -583,6 +589,13 @@ export class SiteStore {
     }
     const { earliest, latest } = SiteStore.bookableRange(today);
     const { tryIt, ...clinic } = SiteStore.catalog();
+    let room = SiteStore.SLOT_LIST_MAX;
+    const firstFree = (day) => {
+      const free = day.slots.filter((slot) => slot.available).map((slot) => ({ slotId: slot.slotId, time: slot.timeLabel }));
+      const kept = free.slice(0, room);
+      room -= kept.length;
+      return kept;
+    };
     return {
       ok: true,
       today: SiteStore.dated(today),
@@ -596,8 +609,9 @@ export class SiteStore {
         open: day.open,
         closedReason: day.closedReason,
         hours: day.hours?.label ?? null,
-        available: day.slots.filter((slot) => slot.available).map((slot) => ({ slotId: slot.slotId, time: slot.timeLabel })),
+        available: firstFree(day),
       })),
+      more: result.availableCount > SiteStore.SLOT_LIST_MAX,
       clinic: clinic,
     };
   }

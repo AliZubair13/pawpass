@@ -46,7 +46,7 @@ Both agents share the clinic's `grounding_rules` and `date_rules` strings in `co
 
 The assistant declines medicated or flea treatments (and says to ask a vet), cat grooming, pickup and drop-off other than the grooming visits at Hudson Paws Lodge, payments (grooms are paid at the groom), cancelling or changing a booking, and services other than the bath and brush, full groom and nail trim.
 
-When the day asked for is closed or full, the agents say why and offer the first open day after it, from `nextAvailable` in `open_slots` (the shared `next_open_rules` string). For example, a lodge visit asked for Mon, Feb 15 gets Tue, Feb 16 with its free times.
+When the day asked for is closed or full, the agents say why and offer the first open day after it, from `nextAvailable` in `open_slots` (the shared `next_open_rules` string). For example, a lodge visit asked for Mon, Feb 15 gets Tue, Feb 16 with its free times. Any list of free start times has at most 6, the earliest (`SiteStore.SLOT_LIST_MAX`), with `more` when others were left out, so the assistant can offer them all as choices; `availableCount` still counts them all.
 
 When the request comes from another site's assistant, the agents never ask for or repeat the dog's name: they say the groomer's window will ask the owner for it.
 
