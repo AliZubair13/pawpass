@@ -5,14 +5,14 @@ Three fictional, independent local businesses, each a separate static website on
 - clinic/  Riverside Animal Clinic: vet with vaccine records and appointments
 - groomer/ Suds & Snips: grooming, including visits at the lodge on checkout mornings
 
-Reference repo (read-only, never edit): ../agentic-web, pinned at commit 588a6b1.
+Reference repo (read-only, never edit): ../agentic-web, pinned at commit a5efcf5 (the sites were agentified at 588a6b1; their runtime/ copies were updated to a5efcf5 with the skill's "Update an existing site" procedure).
 Before designing code structure, read:
 - ../agentic-web/skills/agentify-website/references/site_actions.md, section "Prepare the site code first"
 - ../agentic-web/examples/marrow_point_pizza/ (a plain site)
 - ../agentic-web/examples/marrow_point_pizza_agentified/script.js (the App.page pattern)
 
 ## Current scope
-Step 3: agentify each site with ../agentic-web/skills/agentify-website/SKILL.md (pinned commit 588a6b1). Follow that skill exactly, including its checkpoint. Output folders: lodge_agentified/, clinic_agentified/, groomer_agentified/. Never edit lodge/, clinic/ or groomer/ (the plain versions), except where a prompt explicitly asks. Never edit runtime/ or generated files by hand. Live origins: lodge https://pawpass-lodge-clns.pages.dev, clinic https://pawpass-clinic-wlcs.pages.dev, groomer https://pawpass-groomer-fxgt.pages.dev. Network names: hudson_paws_lodge, riverside_clinic, suds_and_snips.
+Step 3: agentify each site with ../agentic-web/skills/agentify-website/SKILL.md (pinned commit a5efcf5). Follow that skill exactly, including its checkpoint. Output folders: lodge_agentified/, clinic_agentified/, groomer_agentified/. Never edit lodge/, clinic/ or groomer/ (the plain versions), except where a prompt explicitly asks. Never edit runtime/ or generated files by hand. Live origins: lodge https://pawpass-lodge-clns.pages.dev, clinic https://pawpass-clinic-wlcs.pages.dev, groomer https://pawpass-groomer-fxgt.pages.dev. Network names: hudson_paws_lodge, riverside_clinic, suds_and_snips.
 
 ## Layout of each site folder
 - index.html, styles.css, favicon.svg (simple inline-drawn SVG)

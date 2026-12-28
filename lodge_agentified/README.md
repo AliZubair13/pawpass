@@ -1,6 +1,6 @@
 # Hudson Paws Lodge, agentified
 
-This is a copy of `../lodge/` with an assistant built in. The copy was made with the agentify-website skill from `../agentic-web` at commit 588a6b1. The assistant runs in the visitor's browser and uses the visitor's own LLM key. It answers from the lodge's real data, fills in and holds stays through the page's own functions, and, with the visitor's OK each time, asks two partner sites: Riverside Animal Clinic and Suds & Snips.
+This is a copy of `../lodge/` with an assistant built in. The copy was made with the agentify-website skill from `../agentic-web` at commit 588a6b1, and its `runtime/` was updated to commit a5efcf5 with the skill's "Update an existing site" procedure. The assistant runs in the visitor's browser and uses the visitor's own LLM key. It answers from the lodge's real data, fills in and holds stays through the page's own functions, and, with the visitor's OK each time, asks two partner sites: Riverside Animal Clinic and Suds & Snips.
 
 Hudson Paws Lodge is a fictional demo business. Bookings are simulated and no payment is taken. The assistant sends the visitor's messages, and the page data it reads, to the LLM provider the visitor picks in **⚙ AI model settings**. Everything else stays in the page's memory until reload.
 

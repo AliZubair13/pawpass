@@ -8,7 +8,7 @@ PawPass is three fictional local businesses. Each is an independent static websi
 | Riverside Animal Clinic | Vet: booster prices and hours, an appointment calendar, a private vaccine check and booster booking. | https://pawpass-clinic-wlcs.pages.dev | https://pawpass-clinic-wlcs.pages.dev/riverside_clinic |
 | Suds & Snips | Grooming: a size-by-coat price list, and times at the salon or at Hudson Paws Lodge on check-out mornings. | https://pawpass-groomer-fxgt.pages.dev | https://pawpass-groomer-fxgt.pages.dev/suds_and_snips |
 
-They fit together. The lodge needs each dog's vaccines to be valid through check-out; the clinic can confirm that or book a booster; and the groomer visits the lodge so dogs go home clean. Each site's assistant is built with the [Open Agentic Web](https://github.com/cognizant-ai-labs/agentic-web) reference runtime (agentify-website skill, commit 588a6b1). It runs in the visitor's browser on the visitor's own AI key. The lodge's assistant calls the clinic's and the groomer's networks as partners, with the visitor's consent each time.
+They fit together. The lodge needs each dog's vaccines to be valid through check-out; the clinic can confirm that or book a booster; and the groomer visits the lodge so dogs go home clean. Each site's assistant is built with the [Open Agentic Web](https://github.com/cognizant-ai-labs/agentic-web) reference runtime (agentify-website skill, commit a5efcf5). It runs in the visitor's browser on the visitor's own AI key. The lodge's assistant calls the clinic's and the groomer's networks as partners, with the visitor's consent each time.
 
 Everything is a demo: no payment is taken, and there is no server or database. Each site keeps its bookings in the page's memory until you reload. What does go over the network: the visitor's messages and the page data the assistant reads go to the AI provider the visitor chooses, and partner requests go from the lodge's page to the clinic's and groomer's sites.
 
@@ -38,7 +38,7 @@ A booster renews that vaccine for a year from the appointment date, so a later c
 
 ## AI providers
 
-**Connect with Otari** is the default: sign in to otari.ai and approve a key for the site, with nothing to copy. Anthropic, Google Gemini, OpenAI and OpenRouter also work: choose one in **⚙ AI model settings**, paste a key and select **Save and start**. The key is saved only in your browser, and is sent only to that provider.
+**Connect with Otari** is the default: pick your Otari account's region (US or EU), sign in and approve a key for the site, with nothing to copy. Anthropic, Google Gemini, OpenAI and OpenRouter also work: choose one in **⚙ AI model settings**, paste a key and select **Save and start**. The key is saved only in your browser, and is sent only to that provider.
 
 Partner calls run on the same key, in the same browser. The partners never see it.
 
